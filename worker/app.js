@@ -1,0 +1,206 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb');
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app = $('#app');
+const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 2600); };
+const EGP = 'ج.م';
+const ST = { searching:'بحث', accepted:'تم القبول', on_the_way:'في الطريق', arrived:'وصلت', in_progress:'الخدمة شغالة', completed:'تمت الخدمة', cancelled:'ملغي', no_provider:'مفيش مقدم خدمة' };
+const NEXT = { accepted:['on_the_way','🚗 أنا في الطريق'], on_the_way:['arrived','📍 وصلت'], arrived:['in_progress','💉 بدأت الخدمة'], in_progress:['completed','✅ تمت الخدمة'] };
+const WROLES = ['nurse','doctor','lab','pharmacy'];
+let session = null, me = null, tab = 'home', online = false, pos = { lat:30.0444, lng:31.2357 }, demoLoc = true;
+let active = null, offer = null, map = null, mk = {}, timers = [], chan = null, ringer = null, audioCtx = null, lastRated = null;
+
+// ---------- helpers ----------
+function buzz(p){ try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
+function ring(on){
+  if (!on) { if (ringer) { clearInterval(ringer); ringer = null; } return; }
+  if (ringer) return;
+  const beep = () => {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      [0, .35].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = d ? 540 : 440; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.2, audioCtx.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + d + .3); o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + .32); });
+    } catch(e){}
+    buzz([300, 150, 300]);
+  };
+  beep(); ringer = setInterval(beep, 1800);
+}
+function clearTimers(){ timers.forEach(clearInterval); timers = []; }
+function distKm(a, b){ const R = 6371, dLat = (b.lat-a.lat)*Math.PI/180, dLng = (b.lng-a.lng)*Math.PI/180; const x = Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+
+// ---------- auth ----------
+function viewLogin(msg){
+  ring(false);
+  app.innerHTML = `<div class="page"><div class="brand">ميدآب · مقدمي الخدمة</div><h1>تسجيل الدخول 🩺</h1>
+  <div class="g" style="margin-bottom:12px">تطبيق الممرضين والدكاترة والمعامل والصيدليات. الحسابات بتتفعّل من الأدمن.</div>
+  ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
+  <form id="f"><input class="in" id="em" type="email" placeholder="الإيميل" required><input class="in" id="pw" type="password" placeholder="كلمة المرور" required><button class="btn">تسجيل الدخول</button></form></div>`;
+  $('#f').onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email:$('#em').value.trim(), password:$('#pw').value }); if (error) toast('الإيميل أو كلمة المرور غلط'); };
+}
+async function loadMe(){
+  const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+  me = data;
+}
+async function boot(){
+  const { data } = await sb.auth.getSession(); session = data.session;
+  sb.auth.onAuthStateChange((ev, s) => { const had = !!session; session = s; if (!!s !== had) start(); });
+  start();
+}
+async function start(){
+  clearTimers(); ring(false); if (chan) { sb.removeChannel(chan); chan = null; }
+  if (!session) return viewLogin();
+  await loadMe();
+  if (!me || !WROLES.includes(me.role)) { await sb.auth.signOut(); return viewLogin('الحساب ده مش حساب مقدم خدمة. اتأكد مع الأدمن.'); }
+  const { data: pl } = await sb.from('provider_locations').select('available').eq('provider_id', me.id).maybeSingle();
+  online = false;
+  if (pl && pl.available) { await sb.from('provider_locations').update({ available:false }).eq('provider_id', me.id); }
+  chan = sb.channel('w-' + me.id).on('postgres_changes', { event:'*', schema:'public', table:'orders' }, () => refresh()).subscribe();
+  timers.push(setInterval(refresh, 7000));
+  timers.push(setInterval(() => { if (online) pushLoc(); }, 5000));
+  await refresh(true);
+}
+
+// ---------- location ----------
+async function pushLoc(){
+  await sb.from('provider_locations').upsert({ provider_id:me.id, lat:pos.lat, lng:pos.lng, available:online, updated_at:new Date().toISOString() });
+}
+function initGeo(){
+  if (!navigator.geolocation) return;
+  navigator.geolocation.watchPosition(p => { demoLoc = false; pos = { lat:p.coords.latitude, lng:p.coords.longitude }; }, () => { demoLoc = true; }, { enableHighAccuracy:true, maximumAge:5000 });
+}
+function simulateMove(){
+  if (!demoLoc || !active) return;
+  const tgt = { lat:active.lat || 30.0444, lng:active.lng || 31.2357 };
+  if (active.status === 'on_the_way') { pos = { lat: pos.lat + (tgt.lat - pos.lat) * .25, lng: pos.lng + (tgt.lng - pos.lng) * .25 }; }
+  else if (active.status === 'arrived' || active.status === 'in_progress') { pos = { ...tgt }; }
+}
+
+// ---------- data refresh ----------
+async function refresh(first){
+  if (!me) return;
+  if (online) await sb.rpc('advance_dispatch');
+  const uid = me.id;
+  const [a, o] = await Promise.all([
+    sb.from('orders').select('*, services(name_ar,price)').eq('provider_id', uid).in('status', ['accepted','on_the_way','arrived','in_progress']).order('created_at', { ascending:false }).limit(1),
+    sb.from('orders').select('*, services(name_ar,price)').eq('offered_to', uid).eq('status', 'searching').gt('offer_expires_at', new Date().toISOString()).limit(1)
+  ]);
+  const prevActive = active && active.id, prevOffer = offer && offer.id;
+  active = (a.data && a.data[0]) || null;
+  offer = (o.data && o.data[0]) || null;
+  if (active) { const { data } = await sb.rpc('order_patient', { p_order: active.id }); active.patient = data && data[0]; }
+  if (!active && prevActive) { const { data: d } = await sb.from('orders').select('id,status').eq('id', prevActive).single(); if (d && d.status === 'completed' && lastRated !== d.id) return viewRate(d.id); }
+  if (offer && !active) { if (prevOffer !== offer.id || first || !$('#offer')) return viewOffer(); updateCountdown(); return; }
+  ring(false);
+  if (tab === 'home') return viewHome(prevActive !== (active && active.id) || first || !$('.page'));
+  if (tab === 'wallet') return viewWallet();
+  if (tab === 'ratings') return viewRatings();
+}
+
+// ---------- screens ----------
+const nav = () => `<div class="tab"><button class="${tab==='ratings'?'on':''}" onclick="W.tab('ratings')">⭐ تقييماتي</button><button class="${tab==='wallet'?'on':''}" onclick="W.tab('wallet')">💰 المحفظة</button><button class="${tab==='home'?'on':''}" onclick="W.tab('home')">🏠 الطلبات</button></div>`;
+
+function viewHome(full){
+  if (map) { map.remove(); map = null; mk = {}; }
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center"><div><div class="g">أهلاً</div><h1 style="margin:0;font-size:20px">${esc(me.full_name)}</h1></div><button class="btn ${online?'':'sec'}" id="tg" style="width:auto;padding:0 18px;height:44px;font-size:14px">${online?'🟢 متاح':'⚪ مش متاح'}</button></div>`;
+  let body = '';
+  if (active) {
+    const p = active.patient || {};
+    const nx = NEXT[active.status];
+    body = `<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">${esc(active.services.name_ar)}</b><span class="pill">${ST[active.status]}</span></div>
+    <div class="kv"><span class="g">المريض</span><b>${esc(p.full_name || '...')}</b></div>
+    <div class="kv"><span class="g">⭐ تقييم المريض</span><b>${p.avg_stars ?? '-'} (${p.n ?? 0})</b></div>
+    <div class="kv"><span class="g">العنوان</span><b>${esc(active.address_text)}</b></div>
+    <div class="kv"><span class="g">الدفع</span><b>${active.pay_method==='cash'?'كاش (حصّل '+active.total+' '+EGP+')':'تحويل (اتدفع)'}</b></div>
+    <div class="kv" style="border:0"><span class="g">الإجمالي</span><b>${active.total} ${EGP}</b></div></div>
+    <div class="mapbox" id="m" style="margin-top:12px"></div>
+    ${demoLoc ? '<div class="g center" style="margin-bottom:8px">📍 موقع تجريبي (محاكاة الحركة في النسخة التجريبية)</div>' : '<div class="g center" style="margin-bottom:8px">📡 موقعك بيتبعت للمريض لحظيًا</div>'}
+    ${nx ? `<button class="btn" id="nx">${nx[1]}</button>` : ''}`;
+  } else {
+    body = `<div class="empty"><span class="em">${online?'📡':'😴'}</span><b>${online?'مستني طلبات...':'انت مش متاح دلوقتي'}</b><div class="g" style="margin-top:6px">${online?'أول ما يجي طلب قريب منك هيرن زي المكالمة 🔔':'دوس "مش متاح" علشان تبقى متاح وتستقبل طلبات'}</div></div>
+    ${online ? '<div class="pulse" style="margin-top:20px"></div>' : ''}
+    <div class="g center" style="margin-top:14px">${demoLoc ? '📍 موقع تجريبي: القاهرة' : '📡 موقعك الحقيقي شغال'}</div>
+    <div class="banner" style="margin-top:20px">بتستقبل الطلبات لحد ما رصيد الكاش المستحق يوصل الحد المسموح. شوف المحفظة 💰</div>`;
+  }
+  app.innerHTML = `<div class="page">${head}${body}<button class="btn red" id="lo" style="margin-top:24px">تسجيل خروج</button></div>${nav()}`;
+  $('#lo').onclick = () => sb.auth.signOut();
+  $('#tg').onclick = async () => {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); try { audioCtx.resume(); } catch(e){}
+    online = !online; await pushLoc(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);
+  };
+  if (active) {
+    const nb = $('#nx'); if (nb) nb.onclick = async () => { nb.disabled = true; const { error } = await sb.rpc('set_order_status', { p_order:active.id, p_status:NEXT[active.status][0] }); if (error) toast(error.message); buzz(20); simulateMove(); await pushLoc(); refresh(true); };
+    drawMap();
+  }
+}
+function drawMap(){
+  if (!window.L || !$('#m')) return;
+  const tgt = [active.lat || 30.0444, active.lng || 31.2357];
+  map = L.map('m', { zoomControl:false }).setView(tgt, 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(map);
+  L.marker(tgt).addTo(map);
+  mk.me = L.circleMarker([pos.lat, pos.lng], { radius:9, color:'#fff', weight:3, fillColor:'#0f9d8a', fillOpacity:1 }).addTo(map);
+  map.fitBounds([tgt, [pos.lat, pos.lng]], { padding:[30,30], maxZoom:15 });
+}
+setInterval(() => { if (active && online) { simulateMove(); if (mk.me) mk.me.setLatLng([pos.lat, pos.lng]); } }, 3000);
+
+function viewOffer(){
+  const o = offer; if (!o) return;
+  const d = distKm(pos, { lat:o.lat || 30.0444, lng:o.lng || 31.2357 });
+  app.innerHTML = `<div id="offer" style="position:fixed;inset:0;background:linear-gradient(160deg,#0f9d8a,#0b6e61);color:#fff;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
+  <div class="ringing" style="font-size:64px">📞</div><div style="font-size:14px;opacity:.85;margin-top:6px">طلب جديد قريب منك</div>
+  <h1 style="font-size:26px;margin:6px 0">${esc(o.services.name_ar)}</h1>
+  <div style="font-size:30px;font-weight:700">${o.total} ${EGP}</div>
+  <div style="margin:10px 0;opacity:.9">📍 ${esc(o.address_text)}<br>${d.toFixed(1)} كم تقريبًا · ${o.pay_method==='cash'?'كاش':'تحويل'}</div>
+  <div id="cd" style="font-size:40px;font-weight:700;margin:12px 0;font-variant-numeric:tabular-nums">4:00</div>
+  <div style="display:flex;gap:12px;width:100%;max-width:360px"><button class="btn" id="dc" style="background:#c0392b">رفض</button><button class="btn" id="ac" style="background:#fff;color:#0b6e61">قبول ✅</button></div></div>`;
+  ring(true); updateCountdown();
+  $('#ac').onclick = async () => { ring(false); const { error } = await sb.rpc('accept_order', { p_order:o.id }); if (error) toast('الطلب خلص أو اتحوّل لغيرك'); else { toast('تم قبول الطلب ✅'); tab = 'home'; } offer = null; refresh(true); };
+  $('#dc').onclick = async () => { ring(false); await sb.rpc('decline_order', { p_order:o.id }); offer = null; toast('رفضت الطلب'); refresh(true); };
+}
+function updateCountdown(){
+  const cd = $('#cd'); if (!cd || !offer) return;
+  const left = Math.max(0, new Date(offer.offer_expires_at).getTime() - Date.now());
+  cd.textContent = `${Math.floor(left/60000)}:${String(Math.floor(left%60000/1000)).padStart(2,'0')}`;
+  if (left <= 0) { offer = null; ring(false); refresh(true); }
+}
+setInterval(updateCountdown, 1000);
+
+function viewRate(oid){
+  ring(false); lastRated = oid; let stars = 0;
+  app.innerHTML = `<div class="page center"><div style="font-size:60px;margin-top:40px">🎉</div><h1>تمت الخدمة</h1><div class="g">قيّم المريض (اختياري)</div>
+  <div class="stars" id="st" style="margin:20px 0">${[1,2,3,4,5].map(i => `<span data-i="${i}">★</span>`).join('')}</div>
+  <button class="btn" id="sd">إرسال التقييم</button><button class="btn sec" id="sk" style="margin-top:10px">تخطّي</button></div>${nav()}`;
+  document.querySelectorAll('#st span').forEach(s => s.onclick = () => { stars = +s.dataset.i; document.querySelectorAll('#st span').forEach(x => x.classList.toggle('on', +x.dataset.i <= stars)); buzz(10); });
+  $('#sk').onclick = () => { tab = 'home'; refresh(true); };
+  $('#sd').onclick = async () => { if (!stars) return toast('اختار عدد النجوم'); const { error } = await sb.rpc('rate_order', { p_order:oid, p_stars:stars, p_comment:null }); toast(error ? error.message : 'شكرًا ⭐'); tab = 'home'; refresh(true); };
+}
+
+async function viewWallet(){
+  const [{ data: ent }, { data: st }] = await Promise.all([
+    sb.from('wallet_entries').select('*').eq('provider_id', me.id).order('at', { ascending:false }).limit(30),
+    sb.from('app_settings').select('key,value').in('key', ['commission_pct','settle_threshold'])
+  ]);
+  const cfg = Object.fromEntries((st || []).map(r => [r.key, Number(r.value)]));
+  const bal = (ent || []).reduce((s, e) => s + Number(e.amount), 0);
+  const thr = cfg.settle_threshold || 500, pct = cfg.commission_pct || 20;
+  const w = Math.max(0, Math.min(100, bal / thr * 100));
+  app.innerHTML = `<div class="page"><h1>💰 المحفظة</h1>
+  <div class="card"><div class="g">${bal >= 0 ? 'مستحق للمنصة (عمولة كاش)' : 'مستحق ليك عند المنصة'}</div><div style="font-size:34px;font-weight:700;color:${bal>=thr?'#c0392b':'#0f9d8a'}">${Math.abs(bal)} ${EGP}</div>
+  <div style="height:8px;border-radius:4px;background:#dfe7e8;margin:10px 0"><div style="height:8px;border-radius:4px;width:${w}%;background:${bal>=thr?'#c0392b':'#0f9d8a'};transition:width .6s"></div></div>
+  <div class="g">حد التسوية: ${thr} ${EGP} · العمولة: ${pct}% من كل طلب</div></div>
+  ${bal >= thr ? `<div class="warn">وصلت الحد. مش هتستقبل طلبات جديدة لحد ما تسوّي المبلغ مع الأدمن.</div>` : `<div class="banner" style="margin-top:12px">في الطلبات الكاش بتحصّل الفلوس من المريض وبتدين للمنصة بالعمولة. في طلبات التحويل المنصة بتحوّلك نصيبك.</div>`}
+  <button class="btn sec" id="sl" style="margin:12px 0">التسوية مع الأدمن (قريبًا)</button>
+  <h2>آخر الحركات</h2>${(ent && ent.length) ? ent.map(e => `<div class="kv"><span>${e.kind==='cash_commission'?'عمولة طلب كاش':e.kind==='online_earning'?'ربح طلب تحويل':'تسوية'}<div class="g">${new Date(e.at).toLocaleString('ar-EG')}</div></span><b style="color:${e.amount>0?'#c0392b':'#0f9d8a'}">${e.amount>0?'+':''}${e.amount} ${EGP}</b></div>`).join('') : '<div class="empty"><span class="em">🪙</span><b>مفيش حركات لسه</b></div>'}</div>${nav()}`;
+  $('#sl').onclick = () => toast('التسوية هتتفعّل مع تطبيق الأدمن');
+}
+
+async function viewRatings(){
+  const [{ data: r }, { data: s }] = await Promise.all([ sb.from('ratings').select('stars,comment,created_at').eq('ratee_id', me.id).order('created_at', { ascending:false }).limit(30), sb.rpc('user_rating', { uid: me.id }) ]);
+  const a = s && s[0];
+  app.innerHTML = `<div class="page"><h1>⭐ تقييماتي</h1><div class="card center"><div style="font-size:44px;font-weight:700;color:#f5b301">${a && a.avg_stars ? a.avg_stars : '-'}</div><div class="g">من ${a ? a.n : 0} تقييم</div></div>
+  <h2>آخر التقييمات</h2>${(r && r.length) ? r.map(x => `<div class="kv"><span>${'★'.repeat(x.stars)}<span style="color:#dfe3e4">${'★'.repeat(5-x.stars)}</span><div class="g">${esc(x.comment || '')}</div></span><span class="g">${new Date(x.created_at).toLocaleDateString('ar-EG')}</span></div>`).join('') : '<div class="empty"><span class="em">🌟</span><b>مفيش تقييمات لسه</b><div class="g" style="margin-top:6px">بعد أول طلب المريض هيقيّمك</div></div>'}</div>${nav()}`;
+}
+
+window.W = { tab: t => { tab = t; refresh(true); } };
+initGeo();
+boot();
