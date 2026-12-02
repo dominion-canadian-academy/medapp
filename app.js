@@ -11,7 +11,7 @@ const T = {
   nurse:'ممرض للبيت', nurseS:'حقن، جروح، رعاية', doctor:'دكتور', doctorS:'زيارة أو أونلاين', lab:'تحاليل منزلية', labS:'سحب عينة في البيت', pharmacy:'أدوية', pharmacyS:'روشتة أو من القائمة',
   current:'طلبك الحالي', track:'تتبع ←', emergency:'للحالات الطارئة اتصل بالإسعاف 123', home:'الرئيسية', orders:'طلباتي', settings:'الإعدادات',
   forWho:'الطلب لمين؟', addr:'العنوان', addrPh:'اكتب العنوان بالتفصيل', pin:'حرّك الدبوس على الخريطة أو اضغط موقعي', myloc:'موقعي', notes:'ملاحظات (اختياري)', pay:'طريقة الدفع', cash:'كاش', vf:'فودافون كاش', ip:'إنستاباي',
-  service:'الخدمة', price:'سعر الخدمة', feeAdded:'رسوم إلغاء سابقة', total:'الإجمالي', egp:'ج.م', confirm:'تأكيد الطلب', ph:'تحويل يدوي: هتتبع تعليمات الدفع بعد قبول الطلب.',
+  service:'الخدمة', price:'سعر الخدمة', feeAdded:'رسوم إلغاء سابقة', total:'الإجمالي', egp:'ج.م', confirm:'تأكيد الطلب', ph:'تحويل يدوي: حوّل الإجمالي على الرقم ده وبعدين ارفع سكرين شوت التحويل.', trNum:'رقم التحويل', proof:'سكرين شوت إثبات الدفع', proofOff:'رفع الإثبات معطّل في النسخة التجريبية',
   searching:'بنبحث عن أقرب مقدم خدمة...', searchingS:'هنبعت طلبك للأقرب. لو محدش رد هنكمل للي بعده.', accepted:'تم قبول طلبك', on_the_way:'مقدم الخدمة في الطريق ليك', arrived:'وصل', in_progress:'جاري تنفيذ الخدمة', completed:'الطلب خلص', cancelled:'الطلب اتلغى', no_provider:'مفيش مقدم خدمة متاح دلوقتي',
   cancel:'إلغاء الطلب', freeLeft:'إلغاء مجاني لمدة', feeCancel:'الإلغاء دلوقتي بـ 50 جنيه', cancelAsk:'متأكد إنك عايز تلغي؟', cancelFee:'هتتسجل عليك رسوم 50 جنيه وتتضاف على الطلب الجاي.', cancelled2:'اتلغى', feeNote:'اتسجل عليك رسوم إلغاء',
   rate:'قيّم', rateSend:'إرسال التقييم', skip:'تخطي', comment:'اكتب تعليقك (اختياري)', thanks:'شكرًا على تقييمك', rated:'تم التقييم',
@@ -26,7 +26,7 @@ const T = {
   nurse:'Home nurse', nurseS:'Injections, wounds, care', doctor:'Doctor', doctorS:'Visit or online', lab:'Home lab tests', labS:'Sample at home', pharmacy:'Medicines', pharmacyS:'Prescription or from the list',
   current:'Your current order', track:'Track →', emergency:'For emergencies call the ambulance on 123', home:'Home', orders:'My orders', settings:'Settings',
   forWho:'Who is it for?', addr:'Address', addrPh:'Write the full address', pin:'Move the pin on the map or tap my location', myloc:'My location', notes:'Notes (optional)', pay:'Payment method', cash:'Cash', vf:'Vodafone Cash', ip:'InstaPay',
-  service:'Service', price:'Service price', feeAdded:'Earlier cancellation fee', total:'Total', egp:'EGP', confirm:'Confirm order', ph:'Manual transfer: you will get payment steps after the order is accepted.',
+  service:'Service', price:'Service price', feeAdded:'Earlier cancellation fee', total:'Total', egp:'EGP', confirm:'Confirm order', ph:'Manual transfer: send the total to the number below, then upload the proof screenshot.', trNum:'Transfer number', proof:'Payment proof screenshot', proofOff:'Proof upload is disabled in the demo',
   searching:'Looking for the nearest provider...', searchingS:'We send your order to the nearest one. If nobody replies we move to the next.', accepted:'Your order was accepted', on_the_way:'Your provider is on the way', arrived:'Arrived', in_progress:'Service in progress', completed:'Order completed', cancelled:'Order cancelled', no_provider:'No provider available right now',
   cancel:'Cancel order', freeLeft:'Free cancellation for', feeCancel:'Cancelling now costs 50 EGP', cancelAsk:'Are you sure you want to cancel?', cancelFee:'A 50 EGP fee will be added to your next order.', cancelled2:'Cancelled', feeNote:'Cancellation fee recorded',
   rate:'Rate', rateSend:'Send rating', skip:'Skip', comment:'Write a comment (optional)', thanks:'Thanks for your rating', rated:'Rated',
@@ -185,7 +185,7 @@ async function viewOrder(){
   <button class="btn sec" id="loc" style="height:40px;margin-bottom:10px">${t('myloc')}</button>
   <textarea class="in" id="nt" placeholder="${t('notes')}"></textarea>
   <div class="g">${t('pay')}</div><select class="in" id="pm"><option value="cash">${t('cash')}</option><option value="vodafone_cash">${t('vf')}</option><option value="instapay">${t('ip')}</option></select>
-  <div class="g" id="phn" style="display:none;margin-bottom:8px">${t('ph')}</div>
+  <div class="card" id="phn" style="display:none;margin-bottom:10px"><div class="g">${t('ph')}</div><div class="kv"><span>${t('trNum')}</span><b id="trn" dir="ltr">...</b></div><div class="g" style="margin:8px 0 4px">${t('proof')}</div><div style="border:1px dashed #9cc;border-radius:12px;padding:14px;text-align:center;color:#8ab;background:#f3f8f8">${t('proofOff')}</div></div>
   <div class="card"><div class="kv"><span>${t('price')}</span><b>${s.price} ${t('egp')}</b></div>${fee?`<div class="kv"><span>${t('feeAdded')}</span><b>${fee} ${t('egp')}</b></div>`:''}<div class="kv" style="border:0"><span>${t('total')}</span><b style="color:#0f9d8a">${Number(s.price)+fee} ${t('egp')}</b></div></div>
   <button class="btn" id="go" style="margin-top:14px">${t('confirm')}</button></div>${nav('home')}`;
   let pos = { lat: 30.0444, lng: 31.2357 };
@@ -195,7 +195,7 @@ async function viewOrder(){
   mk.on('dragend', () => { const p = mk.getLatLng(); pos = { lat:p.lat, lng:p.lng }; });
   map.on('click', e => { mk.setLatLng(e.latlng); pos = { lat:e.latlng.lat, lng:e.latlng.lng }; });
   $('#loc').onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { pos = { lat:p.coords.latitude, lng:p.coords.longitude }; mk.setLatLng([pos.lat,pos.lng]); map.setView([pos.lat,pos.lng],16); }, () => toast(t('err')));
-  $('#pm').onchange = e => { $('#phn').style.display = e.target.value==='cash'?'none':'block'; };
+  $('#pm').onchange = async e => { const v = e.target.value; $('#phn').style.display = v==='cash'?'none':'block'; if (v!=='cash') { const { data: st } = await sb.from('app_settings').select('value').eq('key', v==='vodafone_cash'?'vodafone_cash_number':'instapay_address').single(); $('#trn').textContent = st ? st.value : '-'; } };
   $('#go').onclick = async () => {
     const addr = $('#ad').value.trim(); if (!addr) return toast(t('fillReq'));
     $('#go').disabled = true;
