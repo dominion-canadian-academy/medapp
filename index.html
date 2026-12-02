@@ -1,0 +1,13 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MedApp</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>body{margin:0;font-family:sans-serif}#map{height:70vh}#bar{padding:8px}</style></head><body>
+<div id="bar"><b>MedApp</b> <span id="status">starter: OpenStreetMap + Supabase</span></div><div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sb=supabase.createClient("https://vymyepzpdpnubdictoae.supabase.co","sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb");
+const map=L.map("map").setView([30.0444,31.2357],12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+L.marker([30.0444,31.2357]).addTo(map).bindPopup("Cairo");
+sb.auth.getSession().then(r=>{document.getElementById("status").textContent=r.error?"Supabase error":"Supabase connected"});
+</script></body></html>
