@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f9d8a">
+<title>ميدآب - مقدمو الخدمة</title>
+<link rel="manifest" >
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="../style.css">
+<style id="polish">
+@keyframes pg-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pop-in{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes sheet-up{from{transform:translate(-50%,40px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@keyframes shimmer{0%{background-position:-300px 0}100%{background-position:300px 0}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes curpulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes ring{from{stroke-dashoffset:166}to{stroke-dashoffset:0}}
+@keyframes tick{from{stroke-dashoffset:48}to{stroke-dashoffset:0}}
+@keyframes ovl{0%{opacity:0}12%{opacity:1}80%{opacity:1}100%{opacity:0}}
+@keyframes zoom{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+#app>.page{animation:pg-in .35s ease both}
+#app>.full{animation:pg-in .3s ease both}
+.sheet{animation:sheet-up .4s cubic-bezier(.2,.9,.3,1) both}
+.svc,.row,.card{animation:pop-in .45s cubic-bezier(.2,.9,.3,1) backwards}
+.grid2>*:nth-child(1){animation-delay:.04s}.grid2>*:nth-child(2){animation-delay:.1s}.grid2>*:nth-child(3){animation-delay:.16s}.grid2>*:nth-child(4){animation-delay:.22s}
+.page>.row:nth-of-type(2){animation-delay:.05s}.page>.row:nth-of-type(3){animation-delay:.1s}.page>.row:nth-of-type(4){animation-delay:.15s}.page>.row:nth-of-type(5){animation-delay:.2s}
+.sheet .card,.sheet .row{animation:none}
+.btn,.svc,.row,.back,.round,.tab button,.tabs2 button,.stars span{transition:transform .12s ease,box-shadow .2s ease,background .2s ease,opacity .2s}
+.btn:active,.round:active,.back:active{transform:scale(.95)}
+.svc:active,.row:active{transform:scale(.97)}
+.tab button:active,.tabs2 button:active{transform:scale(.92)}
+.btn:not(:disabled):hover{box-shadow:0 6px 18px rgba(15,157,138,.35)}
+.svc:hover{box-shadow:0 8px 24px rgba(20,60,60,.18);transform:translateY(-2px)}
+.ic{transition:transform .25s}.svc:hover .ic{transform:rotate(-8deg) scale(1.1)}
+.in:focus{outline:0;border-color:#0f9d8a;box-shadow:0 0 0 4px rgba(15,157,138,.15)}
+.in{transition:border-color .2s,box-shadow .2s}
+.stars span{display:inline-block}.stars .on{transform:scale(1.18)}
+.steps i{transition:background .5s ease,transform .5s}
+.steps i.cur{animation:curpulse 1.2s infinite;transform:scaleY(1.5)}
+.stemoji{display:inline-block;font-size:22px;margin-inline-end:8px;animation:bob 1.6s ease-in-out infinite}
+.sk{background:linear-gradient(90deg,#eef3f3 25%,#f8fbfb 50%,#eef3f3 75%);background-size:600px 100%;animation:shimmer 1.3s infinite linear;border-radius:14px}
+.sk-wrap{padding:16px 20px}
+.empty{text-align:center;margin-top:48px;color:#6b7b7e}
+.empty .em{font-size:60px;display:block;animation:bob 2.2s ease-in-out infinite}
+.empty b{display:block;margin-top:10px;font-size:16px;color:#1c2a2e}
+.succ{position:fixed;inset:0;background:rgba(255,255,255,.94);z-index:3000;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;animation:ovl 1.9s ease forwards}
+.succ svg{width:130px;height:130px;animation:zoom .6s ease both}
+.succ circle{stroke:#0f9d8a;stroke-width:5;fill:#e6f5f2;stroke-dasharray:166;animation:ring .7s ease both}
+.succ path{stroke:#0f9d8a;stroke-width:6;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:48;animation:tick .5s .5s ease both}
+.succ b{margin-top:14px;font-size:20px;animation:pg-in .5s .6s ease both}
+.conf{position:absolute;width:10px;height:10px;border-radius:2px;animation:fall 1.6s ease-out forwards}
+@keyframes fall{from{transform:translateY(-20px) rotate(0);opacity:1}to{transform:translateY(80vh) rotate(540deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
+</style>
+<style>@keyframes rg{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}.ringing{animation:rg .4s infinite}.tab{z-index:50}</style></head>
+<body>
+<div id="demo" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#b45309;color:#fff;text-align:center;font:600 13px/1.4 sans-serif;padding:6px 8px">تجريبي - لا تدخل بيانات حقيقية</div>
+<div id="app"></div>
+<div id="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
