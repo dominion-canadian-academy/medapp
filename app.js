@@ -233,7 +233,7 @@ async function viewTrack(id){
     const a = locAge(), show = a != null && a <= 600000 && LIVE.includes(cur.status);
     if (show) {
       const ll = [prov.lat, prov.lng];
-      if (!pm) { pm = L.circleMarker(ll, { radius:9, color:'#fff', weight:3, fillColor:'#1c2a2e', fillOpacity:1 }).addTo(map); map.fitBounds([[o.lat||30.0444, o.lng||31.2357], ll], { padding:[60,60], maxZoom:16 }); } else { pm.setLatLng(ll); if (!map.getBounds().pad(-0.15).contains(ll)) map.fitBounds([[o.lat||30.0444, o.lng||31.2357], ll], { padding:[60,60], maxZoom:16 }); }
+      if (!pm) { pm = L.circleMarker(ll, { radius:9, color:'#fff', weight:3, fillColor:'#1c2a2e', fillOpacity:1 }).addTo(map); map.fitBounds([[o.lat||30.0444, o.lng||31.2357], ll], { paddingTopLeft:[50,70], paddingBottomRight:[50,380], maxZoom:16 }); } else { pm.setLatLng(ll); if (!map.getBounds().pad(-0.15).contains(ll)) map.fitBounds([[o.lat||30.0444, o.lng||31.2357], ll], { paddingTopLeft:[50,70], paddingBottomRight:[50,380], maxZoom:16 }); }
       pm.setStyle({ fillOpacity: a > 45000 ? .35 : 1 });
     } else if (pm) { map.removeLayer(pm); pm = null; }
     const el = $('#ploc'); if (el) el.innerHTML = locLine();
