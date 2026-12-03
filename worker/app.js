@@ -114,7 +114,7 @@ function viewHome(full){
   if (active) {
     const p = active.patient || {};
     const nx = NEXT[active.status];
-    body = `<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">${esc(active.services.name_ar)}</b><span class="pill">${ST[active.status]}</span></div>
+    body += `<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">${esc(active.services.name_ar)}</b><span class="pill">${ST[active.status]}</span></div>
     <div class="kv"><span class="g">المريض</span><b>${esc(p.full_name || '...')}</b></div>
     <div class="kv"><span class="g">⭐ تقييم المريض</span><b>${p.avg_stars ?? '-'} (${p.n ?? 0})</b></div>
     <div class="kv"><span class="g">العنوان</span><b>${esc(active.address_text)}</b></div>
@@ -124,7 +124,7 @@ function viewHome(full){
     ${demoLoc ? '<div class="g center" style="margin-bottom:8px">📍 موقع تجريبي (محاكاة الحركة في النسخة التجريبية)</div>' : '<div class="g center" style="margin-bottom:8px">📡 موقعك بيتبعت للمريض لحظيًا</div>'}
     ${nx ? `<button class="btn" id="nx">${nx[1]}</button>` : ''}`;
   } else {
-    body = `<div class="empty"><span class="em">${online?'📡':'😴'}</span><b>${online?'مستني طلبات...':'انت مش متاح دلوقتي'}</b><div class="g" style="margin-top:6px">${online?'أول ما يجي طلب قريب منك هيرن زي المكالمة 🔔':'دوس "مش متاح" علشان تبقى متاح وتستقبل طلبات'}</div></div>
+    body += `<div class="empty"><span class="em">${online?'📡':'😴'}</span><b>${online?'مستني طلبات...':'انت مش متاح دلوقتي'}</b><div class="g" style="margin-top:6px">${online?'أول ما يجي طلب قريب منك هيرن زي المكالمة 🔔':'دوس "مش متاح" علشان تبقى متاح وتستقبل طلبات'}</div></div>
     ${online ? '<div class="pulse" style="margin-top:20px"></div>' : ''}
     <div class="g center" style="margin-top:14px">${demoLoc ? '📍 موقع تجريبي: القاهرة' : '📡 موقعك الحقيقي شغال'}</div>
     <div class="banner" style="margin-top:20px">بتستقبل الطلبات لحد ما رصيد الكاش المستحق يوصل الحد المسموح. شوف المحفظة 💰</div>`;
