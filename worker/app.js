@@ -122,6 +122,7 @@ function syncGeo(){
   if (needGeo()) { if (watchId == null && geo.state !== 'denied' && geo.state !== 'unsupported') startGeo(); }
   else if (watchId != null) { stopGeo(); pos = null; geo = { state:'idle' }; updateGeoUi(); }
 }
+document.addEventListener('click', e => { if (e.target && e.target.id === 'geoRetry') { stopGeo(); geo = { state:'idle' }; startGeo(); } });
 function geoHtml(){
   const st = geo.state;
   if (st === 'ok' && pos) return '<div class="g center">📡 موقعك الحقيقي (GPS) بيتبعت للمريض لحظيًا · دقة ' + (pos.acc || '?') + ' م</div>';
@@ -132,7 +133,7 @@ function geoHtml(){
   return '<div class="g center">📍 الموقع بيشتغل لما تبقى متاح أو يكون معاك طلب.</div>';
 }
 function updateGeoUi(){
-  const el = $('#geo'); if (el) { el.innerHTML = geoHtml(); const rb = $('#geoRetry'); if (rb) rb.onclick = () => { stopGeo(); geo = { state:'idle' }; startGeo(); }; }
+  const el = $('#geo'); if (el) { el.innerHTML = geoHtml(); }
   if (map && pos && !mk.me && window.L) { mk.me = L.circleMarker([pos.lat, pos.lng], { radius:9, color:'#fff', weight:3, fillColor:'#0f9d8a', fillOpacity:1 }).addTo(map); if (active) map.fitBounds([[active.lat || 30.0444, active.lng || 31.2357], [pos.lat, pos.lng]], { padding:[30,30], maxZoom:15 }); }
 }
 
