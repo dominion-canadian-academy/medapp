@@ -190,7 +190,7 @@ function viewHome(full){
   const npb = $('#np'); if (npb) npb.onclick = async () => { npb.disabled = true; notifState = await enablePush(sb, me.id); toast(notifState === 'on' ? 'الإشعارات شغالة 🔔 هيوصلك الطلب وانت قافل التطبيق' : notifState === 'denied' ? 'الإشعارات اترفضت من المتصفح. فعّلها من إعدادات الموقع' : 'المتصفح مش بيدعم الإشعارات'); viewHome(true); };
   $('#tg').onclick = async () => {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); try { audioCtx.resume(); } catch(e){}
-    if (!online && geo.state === 'denied') { toast('فعّل إذن الموقع الأول'); return; } online = !online; if (online) startGeo(); await pushLoc(true); syncGeo(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);
+    online = !online; if (online) { if (geo.state === 'denied' || geo.state === 'unavailable') geo = { state:'idle' }; startGeo(); } await pushLoc(true); syncGeo(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);
   };
   if (active) {
     const nb = $('#nx'); if (nb) nb.onclick = async () => { nb.disabled = true; const { error } = await sb.rpc('set_order_status', { p_order:active.id, p_status:NEXT[active.status][0] }); if (error) toast(error.message); buzz(20); await pushLoc(true); refresh(true); };
