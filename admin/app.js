@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb');
+const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb', { auth: { storageKey: 'sb-admin' } });
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = $('#app');
@@ -25,7 +25,7 @@ async function start(){
   if (!session) return viewLogin();
   const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
   me = data;
-  if (!me || !AROLES.includes(me.role)) { await sb.auth.signOut(); return viewLogin('الحساب ده مش أدمن.'); }
+  if (!me || !AROLES.includes(me.role)) { await sb.auth.signOut({ scope: 'local' }); return viewLogin('الحساب ده مش أدمن.'); }
   render();
   timer = setInterval(() => { if (!document.hidden && !document.activeElement?.matches?.('input,select')) render(true); }, 10000);
 }
@@ -38,7 +38,7 @@ const shell = body => `<div class="wide"><div style="display:flex;justify-conten
 <div class="nav">${[['orders','📋 الطلبات'],['users','👥 المستخدمين'],['settle','💸 التسويات'],['ratings','⭐ التقييمات'],['settings','⚙️ الإعدادات']].map(([k,l]) => `<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${body}</div>`;
 function bind(){
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
-  $('#lo').onclick = () => sb.auth.signOut().then(() => location.reload());
+  $('#lo').onclick = () => sb.auth.signOut({ scope: 'local' }).then(() => location.reload());
 }
 async function render(quiet){
   if (tab === 'orders') return vOrders();
