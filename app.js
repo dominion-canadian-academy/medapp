@@ -172,7 +172,7 @@ async function viewServices(kind){
   const { data } = await sb.from('services').select('*').eq('profession', kind).eq('active', true).order('price');
   const nm = s => lang==='ar'?s.name_ar:s.name_en;
   app.innerHTML = `<div class="page"><div class="topbar"><button class="back" onclick="go('home')">${t('back')}</button><h1 style="margin:0;font-size:20px">${t(kind)}</h1></div>
-  ${(data||[]).map(s=>`<div class="row" data-id="${s.id}"><div class="ic" style="background:${BG[kind]}">${ICON[kind]}</div><div class="grow"><b>${esc(nm(s))}</b>${s.specialty?`<div class="g">${esc(s.specialty)}</div>`:''}</div><b style="color:#0f9d8a">${s.price} ${t('egp')}</b></div>`).join('')}</div>${nav('home')}`;
+  ${(data||[]).map(s=>`<div class="row" data-id="${s.id}"><div class="ic" style="background:${BG[kind]}">${ICON[kind]}</div><div class="grow"><b>${esc(nm(s))}</b>${s.specialty?`<div class="g">${esc(s.specialty)}</div>`:''}${s.description?`<div class="g">${esc(s.description)}</div>`:''}</div><b style="color:#0f9d8a">${s.price} ${t('egp')}</b></div>`).join('')}</div>${nav('home')}`;
   app.querySelectorAll('.row').forEach(r => r.onclick = () => { state.service = data.find(s => s.id === r.dataset.id); go('order'); });
 }
 
