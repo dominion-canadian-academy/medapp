@@ -89,7 +89,8 @@ async function pushLoc(force){
   if (!force && Date.now() - lastSent < every) return;
   lastSent = Date.now();
   const row = { provider_id:me.id, available:online, updated_at:new Date().toISOString() };
-  if (pos && Date.now() - pos.t < 120000) { row.lat = pos.lat; row.lng = pos.lng; row.loc_at = new Date(pos.t).toISOString(); }
+  // watchPosition only fires on movement: while the watch is healthy the last fix is still the current position
+  if (pos && watchId != null && geo.state === 'ok') { row.lat = pos.lat; row.lng = pos.lng; row.loc_at = new Date().toISOString(); }
   await sb.from('provider_locations').upsert(row);
 }
 function geoOk(p){
