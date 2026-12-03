@@ -50,6 +50,7 @@ async function start(){
   clearTimers(); ring(false); if (chan) { sb.removeChannel(chan); chan = null; }
   if (!session) return viewLogin();
   await loadMe();
+  if (me && WROLES.includes(me.role) && me.active === false) { await sb.auth.signOut(); return viewLogin('الحساب ده متوقف. كلم الأدمن.'); }
   if (!me || !WROLES.includes(me.role)) { await sb.auth.signOut(); return viewLogin('الحساب ده مش حساب مقدم خدمة. اتأكد مع الأدمن.'); }
   const { data: pl } = await sb.from('provider_locations').select('available').eq('provider_id', me.id).maybeSingle();
   online = false;
@@ -176,10 +177,12 @@ function viewRate(oid){
 }
 
 async function viewWallet(){
-  const [{ data: ent }, { data: st }] = await Promise.all([
+  const [{ data: ent }, { data: st }, { data: stl }] = await Promise.all([
     sb.from('wallet_entries').select('*').eq('provider_id', me.id).order('at', { ascending:false }).limit(30),
-    sb.from('app_settings').select('key,value').in('key', ['commission_pct','settle_threshold'])
+    sb.from('app_settings').select('key,value').in('key', ['commission_pct','settle_threshold']),
+    sb.from('settlements').select('*').eq('provider_id', me.id).order('created_at', { ascending:false }).limit(5)
   ]);
+  const pend = (stl || []).find(x => x.status === 'pending');
   const cfg = Object.fromEntries((st || []).map(r => [r.key, Number(r.value)]));
   const bal = (ent || []).reduce((s, e) => s + Number(e.amount), 0);
   const thr = cfg.settle_threshold || 500, pct = cfg.commission_pct || 20;
@@ -189,9 +192,9 @@ async function viewWallet(){
   <div style="height:8px;border-radius:4px;background:#dfe7e8;margin:10px 0"><div style="height:8px;border-radius:4px;width:${w}%;background:${bal>=thr?'#c0392b':'#0f9d8a'};transition:width .6s"></div></div>
   <div class="g">حد التسوية: ${thr} ${EGP} · العمولة: ${pct}% من كل طلب</div></div>
   ${bal >= thr ? `<div class="warn">وصلت الحد. مش هتستقبل طلبات جديدة لحد ما تسوّي المبلغ مع الأدمن.</div>` : `<div class="banner" style="margin-top:12px">في الطلبات الكاش بتحصّل الفلوس من المريض وبتدين للمنصة بالعمولة. في طلبات التحويل المنصة بتحوّلك نصيبك.</div>`}
-  <button class="btn sec" id="sl" style="margin:12px 0">التسوية مع الأدمن (قريبًا)</button>
+  <button class="btn" id="sl" style="margin:12px 0" ${pend || bal<=0 ? 'disabled' : ''}>${pend ? 'طلب التسوية قيد المراجعة ⏳' : 'اطلب تسوية'}</button><div class="g" style="margin-bottom:8px">محاكاة: التسوية يدوي مع الأدمن. رفع صورة التحويل متوقف في النسخة التجريبية ومفيش تحويل حقيقي.</div>${(stl||[]).map(x=>`<div class="kv"><span>طلب تسوية <div class="g">${new Date(x.created_at).toLocaleString('ar-EG')}</div></span><b>${x.amount} ${EGP} · ${x.status==='pending'?'قيد المراجعة':x.status==='paid'?'تمت ✅':'مرفوض'}</b></div>`).join('')}
   <h2>آخر الحركات</h2>${(ent && ent.length) ? ent.map(e => `<div class="kv"><span>${e.kind==='cash_commission'?'عمولة طلب كاش':e.kind==='online_earning'?'ربح طلب تحويل':'تسوية'}<div class="g">${new Date(e.at).toLocaleString('ar-EG')}</div></span><b style="color:${e.amount>0?'#c0392b':'#0f9d8a'}">${e.amount>0?'+':''}${e.amount} ${EGP}</b></div>`).join('') : '<div class="empty"><span class="em">🪙</span><b>مفيش حركات لسه</b></div>'}</div>${nav()}`;
-  $('#sl').onclick = () => toast('التسوية هتتفعّل مع تطبيق الأدمن');
+  $('#sl').onclick = async () => { const { error } = await sb.rpc('request_settlement'); if (error) return toast(error.message); toast('اتبعت طلب التسوية للأدمن'); viewWallet(); };
 }
 
 async function viewRatings(){
