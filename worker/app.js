@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb');
+import { registerSW, enablePush, disablePush, pushState, syncPush } from '../push.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = $('#app');
@@ -10,6 +11,7 @@ const NEXT = { accepted:['on_the_way','🚗 أنا في الطريق'], on_the_w
 const WROLES = ['nurse','doctor','lab','pharmacy'];
 let session = null, me = null, tab = 'home', online = false, pos = { lat:30.0444, lng:31.2357 }, demoLoc = true;
 let active = null, offer = null, map = null, mk = {}, timers = [], chan = null, ringer = null, audioCtx = null, lastRated = null;
+let notifState = 'off';
 
 // ---------- helpers ----------
 function buzz(p){ try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
@@ -42,6 +44,7 @@ async function loadMe(){
   me = data;
 }
 async function boot(){
+  registerSW();
   const { data } = await sb.auth.getSession(); session = data.session;
   sb.auth.onAuthStateChange((ev, s) => { const had = !!session; session = s; if (!!s !== had) start(); });
   start();
@@ -52,6 +55,7 @@ async function start(){
   await loadMe();
   if (me && WROLES.includes(me.role) && me.active === false) { await sb.auth.signOut(); return viewLogin('الحساب ده متوقف. كلم الأدمن.'); }
   if (!me || !WROLES.includes(me.role)) { await sb.auth.signOut(); return viewLogin('الحساب ده مش حساب مقدم خدمة. اتأكد مع الأدمن.'); }
+  notifState = await syncPush(sb, me.id);
   const { data: pl } = await sb.from('provider_locations').select('available').eq('provider_id', me.id).maybeSingle();
   online = false;
   if (pl && pl.available) { await sb.from('provider_locations').update({ available:false }).eq('provider_id', me.id); }
@@ -104,6 +108,9 @@ function viewHome(full){
   if (map) { map.remove(); map = null; mk = {}; }
   const head = `<div style="display:flex;justify-content:space-between;align-items:center"><div><div class="g">أهلاً</div><h1 style="margin:0;font-size:20px">${esc(me.full_name)}</h1></div><button class="btn ${online?'':'sec'}" id="tg" style="width:auto;padding:0 18px;height:44px;font-size:14px">${online?'🟢 متاح':'⚪ مش متاح'}</button></div>`;
   let body = '';
+  if (notifState === 'denied') body += `<div class="warn" style="margin-top:12px">🔕 الإشعارات مرفوضة من المتصفح. فعّلها من إعدادات الموقع (أيقونة القفل جنب العنوان) عشان يوصلك الطلب وانت قافل التطبيق.</div>`;
+  else if (notifState === 'unsupported') body += `<div class="warn" style="margin-top:12px">🔕 المتصفح ده مش بيدعم إشعارات الخلفية. على آيفون: ثبّت التطبيق على الشاشة الرئيسية الأول (iOS 16.4 أو أحدث).</div>`;
+  else if (notifState !== 'on') body += `<div class="warn" style="margin-top:12px">🔕 الإشعارات مقفولة — الطلب مش هيرن وانت قافل التطبيق.</div><button class="btn" id="np" style="margin:0 0 12px;height:44px">فعّل الإشعارات 🔔</button>`;
   if (active) {
     const p = active.patient || {};
     const nx = NEXT[active.status];
@@ -124,6 +131,7 @@ function viewHome(full){
   }
   app.innerHTML = `<div class="page">${head}${body}<button class="btn red" id="lo" style="margin-top:24px">تسجيل خروج</button></div>${nav()}`;
   $('#lo').onclick = () => sb.auth.signOut().then(() => location.reload());
+  const npb = $('#np'); if (npb) npb.onclick = async () => { npb.disabled = true; notifState = await enablePush(sb, me.id); toast(notifState === 'on' ? 'الإشعارات شغالة 🔔 هيوصلك الطلب وانت قافل التطبيق' : notifState === 'denied' ? 'الإشعارات اترفضت من المتصفح. فعّلها من إعدادات الموقع' : 'المتصفح مش بيدعم الإشعارات'); viewHome(true); };
   $('#tg').onclick = async () => {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); try { audioCtx.resume(); } catch(e){}
     online = !online; await pushLoc(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);

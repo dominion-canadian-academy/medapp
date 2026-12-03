@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb');
+import { registerSW, enablePush, disablePush, pushState, syncPush } from './push.js';
 const CONSENT_VERSION = 'v1';
 const FEE = 50, FREE_MIN = 4;
 
@@ -17,7 +18,8 @@ const T = {
   rate:'قيّم', rateSend:'إرسال التقييم', skip:'تخطي', comment:'اكتب تعليقك (اختياري)', thanks:'شكرًا على تقييمك', rated:'تم التقييم',
   chat:'شات', msgPh:'اكتب رسالة...', mic:'اضغط للتسجيل', noOrders:'مفيش طلبات لسه', logout:'تسجيل خروج', lang:'English', profiles:'ملفات المرضى', addProfile:'إضافة مريض', self:'أنا', feeDue:'رسوم إلغاء مستحقة', save:'حفظ',
   idTitle:'صورة بطاقة الرقم القومي', idSub:'بتتخزن بشكل خاص. محدش يشوفها غير الأدمن المصرح له.', upload:'ارفع الصورة', later:'لاحقًا', uploaded:'اتحفظت', err:'حصلت مشكلة', provider:'مقدم الخدمة', orderNo:'طلب', minutes:'دقيقة', back:'→',
-  fillReq:'املأ البيانات المطلوبة', consentReq:'لازم توافق على مشاركة البيانات', eta:'الحالة', callSoon:'الاتصال هيتفعل مع تطبيق الأندرويد'
+  fillReq:'املأ البيانات المطلوبة', consentReq:'لازم توافق على مشاركة البيانات', eta:'الحالة', callSoon:'الاتصال هيتفعل مع تطبيق الأندرويد',
+  notifTitle:'الإشعارات', notifOff:'الإشعارات مقفولة', notifOn:'الإشعارات شغالة 🔔', notifEnable:'فعّل الإشعارات 🔔', notifDisable:'إيقاف الإشعارات', notifDenied:'الإشعارات مرفوضة من المتصفح. فعّلها من إعدادات الموقع (أيقونة القفل جنب العنوان).', notifUnsup:'المتصفح ده مش بيدعم إشعارات الخلفية. على آيفون: ضيف التطبيق للشاشة الرئيسية الأول (iOS 16.4 أو أحدث).', notifTrack:'فعّل الإشعارات عشان يوصلك تحديث حالة الطلب وانت قافل التطبيق'
  },
  en: {
   app:'MedApp', create:'Create your account', login:'Log in', email:'Email', pass:'Password', name:'Full name', phone:'Mobile number', dob:'Date of birth', gender:'Gender', male:'Male', female:'Female', illnesses:'Previous illnesses (optional)',
@@ -32,7 +34,8 @@ const T = {
   rate:'Rate', rateSend:'Send rating', skip:'Skip', comment:'Write a comment (optional)', thanks:'Thanks for your rating', rated:'Rated',
   chat:'Chat', msgPh:'Type a message...', mic:'Tap to record', noOrders:'No orders yet', logout:'Log out', lang:'عربي', profiles:'Patient profiles', addProfile:'Add patient', self:'Me', feeDue:'Cancellation fee due', save:'Save',
   idTitle:'National ID photo', idSub:'Stored privately. Only an authorised admin can open it.', upload:'Upload photo', later:'Later', uploaded:'Saved', err:'Something went wrong', provider:'Provider', orderNo:'Order', minutes:'min', back:'←',
-  fillReq:'Fill the required fields', consentReq:'You must agree to share your data', eta:'Status', callSoon:'Calling will arrive with the Android app'
+  fillReq:'Fill the required fields', consentReq:'You must agree to share your data', eta:'Status', callSoon:'Calling will arrive with the Android app',
+  notifTitle:'Notifications', notifOff:'Notifications are off', notifOn:'Notifications on 🔔', notifEnable:'Enable notifications 🔔', notifDisable:'Turn off notifications', notifDenied:'Notifications are blocked by the browser. Enable them in the site settings (lock icon next to the address).', notifUnsup:'This browser does not support background notifications. On iPhone: add the app to your Home Screen first (iOS 16.4+).', notifTrack:'Enable notifications to get order status updates while the app is closed'
  }
 };
 let lang = localStorage.getItem('lang') || 'ar';
@@ -52,6 +55,7 @@ const ICON = {
 const BG = {nurse:'#e6f5f2',doctor:'#e8f0fb',lab:'#fdf0e4',pharmacy:'#f4e9f8'};
 
 let session = null, me = null, state = { service:null, order:null, subs:[] };
+let notifState = 'off';
 const clearSubs = () => { state.subs.forEach(s => sb.removeChannel(s)); state.subs = []; if (state.timer) { clearInterval(state.timer); state.timer = null; } if (state.map) { state.map.remove(); state.map = null; } };
 
 // ---------- routing ----------
@@ -62,7 +66,7 @@ async function route(){
   const h = location.hash.slice(1) || 'home';
   const [name, arg] = h.split('/');
   if (!session) return viewAuth(name === 'signup' ? 'signup' : 'login');
-  if (!me) await loadMe();
+  if (!me) { await loadMe(); syncPush(sb, session.user.id).then(st => { notifState = st; }); }
   if (!me.consented) return viewOnboard();
   ({ home:viewHome, services:viewServices, order:viewOrder, track:viewTrack, orders:viewOrders, rate:viewRate, chat:viewChat, settings:viewSettings, patients:viewPatients }[name] || viewHome)(arg);
 }
@@ -77,7 +81,7 @@ async function loadMe(){
   if (me.lang && !localStorage.getItem('lang')) setLang(me.lang);
 }
 sb.auth.onAuthStateChange((ev, s) => { const had = !!session; session = s; if (ev === 'SIGNED_OUT') { me = null; } if (!!s !== had || ev === 'SIGNED_IN') { me = null; route(); } });
-(async () => { const { data } = await sb.auth.getSession(); session = data.session; route(); })();
+(async () => { registerSW(); const { data } = await sb.auth.getSession(); session = data.session; route(); })();
 
 const nav = on => `<div class="tab"><button class="${on==='settings'?'on':''}" onclick="go('settings')">${t('settings')}</button><button class="${on==='orders'?'on':''}" onclick="go('orders')">${t('orders')}</button><button class="${on==='home'?'on':''}" onclick="go('home')">${t('home')}</button></div>`;
 window.go = go;
@@ -228,8 +232,10 @@ async function viewTrack(id){
     if (cur.status === 'cancelled' && Number(cur.cancel_fee) > 0) body += `<div class="banner">${t('feeNote')}: ${cur.cancel_fee} ${t('egp')}</div>`;
     if (st === 'completed') body += `<button class="btn" style="margin-top:12px" onclick="go('rate/${id}')">${t('rate')}</button>`;
     if (!closed) body += `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><button class="btn red" id="cn" style="width:auto;padding:0 20px;height:40px;font-size:14px">${t('cancel')}</button><span class="g" id="cd"></span></div>`;
+    if (notifState !== 'on') body += `<div class="card" style="margin-top:12px;background:#fff7e6;border:1px solid #f0c36d"><b>🔔 ${t('notifOff')}</b><div class="g" style="margin:6px 0">${notifState==='denied'?t('notifDenied'):notifState==='unsupported'?t('notifUnsup'):t('notifTrack')}</div>${notifState==='off'?`<button class="btn" id="npe" style="height:40px">${t('notifEnable')}</button>`:''}</div>`;
     $('#sheet').innerHTML = body;
     const cb = $('#cn'); if (cb) cb.onclick = doCancel;
+    const npe = $('#npe'); if (npe) npe.onclick = async () => { npe.disabled = true; notifState = await enablePush(sb, session.user.id); toast(notifState==='on'?t('notifOn'):notifState==='denied'?t('notifDenied'):t('err')); paint(); };
     tick();
   }
   function tick(){
@@ -324,7 +330,10 @@ function viewSettings(){
   app.innerHTML = `<div class="page"><h1>${t('settings')}</h1><div class="card"><b>${esc(me.full_name)}</b><div class="g">${esc(session.user.email)}</div></div>
   <h2>${t('profiles')}</h2>${me.patients.map(p=>`<div class="row"><div class="grow"><b>${esc(p.full_name)}</b><div class="g">${p.is_self?t('self'):''} ${p.birth_date?'· '+p.birth_date:''}</div></div></div>`).join('')}
   <button class="btn sec" style="margin:12px 0" onclick="go('patients')">+ ${t('addProfile')}</button>
-  <button class="btn sec" id="lg" style="margin-bottom:10px">${t('lang')}</button><button class="btn red" id="out">${t('logout')}</button></div>${nav('settings')}`;
+  <h2>${t('notifTitle')}</h2><div class="row"><div class="grow"><b>${notifState==='on'?t('notifOn'):t('notifOff')}</b><div class="g">${notifState==='denied'?t('notifDenied'):notifState==='unsupported'?t('notifUnsup'):notifState==='on'?t('notifTrack'):t('notifTrack')}</div></div>${notifState==='on'?`<button class="btn sec" id="npd" style="width:auto;padding:0 16px;height:38px;font-size:13px">${t('notifDisable')}</button>`:notifState==='off'?`<button class="btn" id="npe" style="width:auto;padding:0 16px;height:38px;font-size:13px">${t('notifEnable')}</button>`:''}</div>
+  <button class="btn sec" id="lg" style="margin:12px 0 10px">${t('lang')}</button><button class="btn red" id="out">${t('logout')}</button></div>${nav('settings')}`;
   $('#lg').onclick = async () => { setLang(lang==='ar'?'en':'ar'); await sb.from('profiles').update({ lang }).eq('id', session.user.id); viewSettings(); };
+  const npe2 = $('#npe'); if (npe2) npe2.onclick = async () => { npe2.disabled = true; notifState = await enablePush(sb, session.user.id); toast(notifState==='on'?t('notifOn'):notifState==='denied'?t('notifDenied'):t('err')); viewSettings(); };
+  const npd = $('#npd'); if (npd) npd.onclick = async () => { npd.disabled = true; notifState = await disablePush(sb); toast(t('notifOff')); viewSettings(); };
   $('#out').onclick = () => sb.auth.signOut().then(() => location.reload());
 }
