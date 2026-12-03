@@ -185,7 +185,7 @@ async function viewOrder(){
   <button class="btn sec" id="loc" style="height:40px;margin-bottom:10px">${t('myloc')}</button>
   <textarea class="in" id="nt" placeholder="${t('notes')}"></textarea>
   <div class="g">${t('pay')}</div><select class="in" id="pm"><option value="cash">${t('cash')}</option><option value="vodafone_cash">${t('vf')}</option><option value="instapay">${t('ip')}</option></select>
-  <div class="card" id="phn" style="display:none;margin-bottom:10px"><div class="g">${t('ph')}</div><div class="kv"><span>${t('trNum')}</span><b id="trn" dir="ltr">...</b></div><div class="g" style="margin:8px 0 4px">${t('proof')}</div><div style="border:1px dashed #9cc;border-radius:12px;padding:14px;text-align:center;color:#8ab;background:#f3f8f8">${t('proofOff')}</div></div>
+  <div class="card" id="phn" style="display:none;margin-bottom:10px;background:#fff7e6;border:1px solid #f0c36d"><b>⚠️ محاكاة فقط</b><div class="g" style="margin-top:6px">ده نموذج تجريبي. مفيش أي فلوس مطلوبة ولا تحويل. متحولش أي مبلغ. / Simulation only: no money is due, do not transfer anything.</div></div>
   <div class="card"><div class="kv"><span>${t('price')}</span><b>${s.price} ${t('egp')}</b></div>${fee?`<div class="kv"><span>${t('feeAdded')}</span><b>${fee} ${t('egp')}</b></div>`:''}<div class="kv" style="border:0"><span>${t('total')}</span><b style="color:#0f9d8a">${Number(s.price)+fee} ${t('egp')}</b></div></div>
   <button class="btn" id="go" style="margin-top:14px">${t('confirm')}</button></div>${nav('home')}`;
   let pos = { lat: 30.0444, lng: 31.2357 };
@@ -195,7 +195,7 @@ async function viewOrder(){
   mk.on('dragend', () => { const p = mk.getLatLng(); pos = { lat:p.lat, lng:p.lng }; });
   map.on('click', e => { mk.setLatLng(e.latlng); pos = { lat:e.latlng.lat, lng:e.latlng.lng }; });
   $('#loc').onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition(p => { pos = { lat:p.coords.latitude, lng:p.coords.longitude }; mk.setLatLng([pos.lat,pos.lng]); map.setView([pos.lat,pos.lng],16); }, () => toast(t('err')));
-  $('#pm').onchange = async e => { const v = e.target.value; $('#phn').style.display = v==='cash'?'none':'block'; if (v!=='cash') { const { data: st } = await sb.from('app_settings').select('value').eq('key', v==='vodafone_cash'?'vodafone_cash_number':'instapay_address').single(); $('#trn').textContent = st ? st.value : '-'; } };
+  $('#pm').onchange = e => { $('#phn').style.display = e.target.value==='cash'?'none':'block'; };
   $('#go').onclick = async () => {
     const addr = $('#ad').value.trim(); if (!addr) return toast(t('fillReq'));
     $('#go').disabled = true;
