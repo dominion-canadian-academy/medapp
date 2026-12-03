@@ -123,7 +123,7 @@ function viewHome(full){
     <div class="banner" style="margin-top:20px">بتستقبل الطلبات لحد ما رصيد الكاش المستحق يوصل الحد المسموح. شوف المحفظة 💰</div>`;
   }
   app.innerHTML = `<div class="page">${head}${body}<button class="btn red" id="lo" style="margin-top:24px">تسجيل خروج</button></div>${nav()}`;
-  $('#lo').onclick = () => sb.auth.signOut();
+  $('#lo').onclick = () => sb.auth.signOut().then(() => location.reload());
   $('#tg').onclick = async () => {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); try { audioCtx.resume(); } catch(e){}
     online = !online; await pushLoc(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);
