@@ -87,9 +87,9 @@ async function vSettings(){
   <div class="g">نسبة العمولة (%)</div><input class="in" id="cp" type="number" min="0" max="100" value="${esc(c.commission_pct)}">
   <div class="g">حد التسوية (${EGP})</div><input class="in" id="st" type="number" min="0" value="${esc(c.settle_threshold)}">
   <button class="btn" id="sv">حفظ</button>
-  <div class="g" style="margin-top:10px">التغيير بيسري على الطلبات الجاية. أسعار الخدمات بتتغير بموافقة 2 من 4 مالكين (مش من هنا).</div></div>
+  <div class="g" style="margin-top:10px">أي تغيير بيتبعت للمالكين وبيتطبق بعد موافقة 2 من 4. بيسري على الطلبات الجاية. أسعار الخدمات بتتغير بموافقة 2 من 4 مالكين (مش من هنا).</div></div>
   <div class="card" style="margin-top:12px"><b>محاكاة</b><div class="g">الدفع في النسخة التجريبية محاكاة ومفيش أرقام تحويل حقيقية. موقع مقدم الخدمة محاكى.</div></div>`);
   bind();
-  $('#sv').onclick = async () => { for (const [k, v] of [['commission_pct', $('#cp').value], ['settle_threshold', $('#st').value]]) { const r = await sb.rpc('admin_set_setting', { p_key:k, p_value:v }); if (r.error) return toast(r.error.message); } toast('اتحفظ ✅'); };
+  $('#sv').onclick = async () => { let n = 0; for (const [k, v] of [['commission_pct', $('#cp').value], ['settle_threshold', $('#st').value]]) { if (String(Number(v)) === String(Number(c[k]))) continue; const r = await sb.rpc('admin_set_setting', { p_key:k, p_value:v }); if (r.error) return toast(r.error.message); n++; } toast(n ? 'اتبعت للمالكين للموافقة (لازم 2 من 4) ✅' : 'مفيش تغيير'); };
 }
 boot();
