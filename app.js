@@ -326,5 +326,5 @@ function viewSettings(){
   <button class="btn sec" style="margin:12px 0" onclick="go('patients')">+ ${t('addProfile')}</button>
   <button class="btn sec" id="lg" style="margin-bottom:10px">${t('lang')}</button><button class="btn red" id="out">${t('logout')}</button></div>${nav('settings')}`;
   $('#lg').onclick = async () => { setLang(lang==='ar'?'en':'ar'); await sb.from('profiles').update({ lang }).eq('id', session.user.id); viewSettings(); };
-  $('#out').onclick = () => sb.auth.signOut();
+  $('#out').onclick = () => sb.auth.signOut().then(() => location.reload());
 }
