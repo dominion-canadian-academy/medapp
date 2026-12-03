@@ -38,7 +38,7 @@ const shell = body => `<div class="wide"><div style="display:flex;justify-conten
 <div class="nav">${[['orders','📋 الطلبات'],['users','👥 المستخدمين'],['settle','💸 التسويات'],['ratings','⭐ التقييمات'],['settings','⚙️ الإعدادات']].map(([k,l]) => `<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${body}</div>`;
 function bind(){
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
-  $('#lo').onclick = () => sb.auth.signOut();
+  $('#lo').onclick = () => sb.auth.signOut().then(() => location.reload());
 }
 async function render(quiet){
   if (tab === 'orders') return vOrders();
