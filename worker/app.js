@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb');
+const sb = createClient('https://vymyepzpdpnubdictoae.supabase.co', 'sb_publishable_zOIb3O7Ju8-i_42jols4Aw_F6A3AXsb', { auth: { storageKey: 'sb-worker' } });
 import { registerSW, enablePush, disablePush, pushState, syncPush } from '../push.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -68,8 +68,8 @@ async function start(){
   clearTimers(); ring(false); if (chan) { sb.removeChannel(chan); chan = null; }
   if (!session) return viewLogin();
   await loadMe();
-  if (me && WROLES.includes(me.role) && me.active === false) { await sb.auth.signOut(); return viewLogin('الحساب ده متوقف. كلم الأدمن.'); }
-  if (!me || !WROLES.includes(me.role)) { await sb.auth.signOut(); return viewLogin('الحساب ده مش حساب مقدم خدمة. اتأكد مع الأدمن.'); }
+  if (me && WROLES.includes(me.role) && me.active === false) { await sb.auth.signOut({ scope: 'local' }); return viewLogin('الحساب ده متوقف. كلم الأدمن.'); }
+  if (!me || !WROLES.includes(me.role)) { await sb.auth.signOut({ scope: 'local' }); return viewLogin('الحساب ده مش حساب مقدم خدمة. اتأكد مع الأدمن.'); }
   notifState = await syncPush(sb, me.id);
   const { data: pl } = await sb.from('provider_locations').select('available').eq('provider_id', me.id).maybeSingle();
   online = false;
@@ -188,7 +188,7 @@ function viewHome(full){
     <div class="banner" style="margin-top:20px">بتستقبل الطلبات لحد ما رصيد الكاش المستحق يوصل الحد المسموح. شوف المحفظة 💰</div>`;
   }
   app.innerHTML = `<div class="page">${head}${body}<button class="btn red" id="lo" style="margin-top:24px">تسجيل خروج</button></div>${nav()}`;
-  $('#lo').onclick = () => sb.auth.signOut().then(() => location.reload());
+  $('#lo').onclick = () => sb.auth.signOut({ scope: 'local' }).then(() => location.reload());
   const npb = $('#np'); if (npb) npb.onclick = async () => { npb.disabled = true; notifState = await enablePush(sb, me.id); toast(notifState === 'on' ? 'الإشعارات شغالة 🔔 هيوصلك الطلب وانت قافل التطبيق' : notifState === 'denied' ? 'الإشعارات اترفضت من المتصفح. فعّلها من إعدادات الموقع' : 'المتصفح مش بيدعم الإشعارات'); viewHome(true); };
   $('#tg').onclick = async () => {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); try { audioCtx.resume(); } catch(e){}
