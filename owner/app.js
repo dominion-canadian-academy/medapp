@@ -51,27 +51,29 @@ async function vOverview(){
 }
 const workersTable = w => `<div class="wrap"><table><tr><th>العامل</th><th>الدور</th><th>الحالة</th><th>طلبات مكتملة</th><th>القيمة</th><th>العمولة</th><th>الرصيد (كاش مستحق)</th></tr>${w.map(r => `<tr><td>${esc(r.worker)}</td><td>${ROLE[r.role]}</td><td><span class="tag ${r.active?'':'off'}">${r.active?'مفعّل':'متوقف'}</span></td><td>${n0(r.completed_n)}</td><td>${n0(r.value)} ${EGP}</td><td>${n0(r.commission)} ${EGP}</td><td>${n0(r.balance)} ${EGP}</td></tr>`).join('') || '<tr><td colspan="7">مفيش عمال</td></tr>'}</table></div>`;
 async function vApprovals(){
-  const [d, svc, st] = await Promise.all([chk(sb.rpc('owner_proposals')), sb.from('services').select('id,name_ar,price').order('name_ar'), sb.from('app_settings').select('key,value').in('key', ['commission_pct','settle_threshold'])]);
+  const [d, svc, st, nd] = await Promise.all([chk(sb.rpc('owner_proposals')), sb.from('services').select('id,name_ar,price').order('name_ar'), sb.from('app_settings').select('key,value').in('key', ['commission_pct','settle_threshold']), sb.rpc('owner_need')]);
+  const need = Number(nd.data || 2);
   const list = d || [], services = svc.data || [], cfg = Object.fromEntries((st.data || []).map(r => [r.key, r.value]));
   const desc = p => p.kind === 'price' ? `سعر "${esc(p.target)}"` : KIND[p.kind];
   app.innerHTML = shell(`<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">اقتراح تغيير</h2>
-  <div class="g">أي تغيير في الأسعار أو العمولة أو حد التسوية بيتطبق بعد موافقة 2 من 4 مالكين. اقتراحك بيتحسب موافقة منك.</div>
+  <div class="g">${need > 1 ? 'أي تغيير في الأسعار أو العمولة أو حد التسوية بيتطبق بعد موافقة 2 من 4 مالكين. اقتراحك بيتحسب موافقة منك.' : 'انت المالك الوحيد دلوقتي، فموافقتك لوحدها كفاية. أول ما يبقى فيه مالك تاني، التغيير هيحتاج موافقة 2.'}</div>
   <select class="in" id="pk"><option value="commission_pct">نسبة العمولة % (حاليًا ${esc(cfg.commission_pct)})</option><option value="settle_threshold">حد التسوية (حاليًا ${esc(cfg.settle_threshold)})</option><option value="price">سعر خدمة</option></select>
   <select class="in" id="ps" style="display:none">${services.map(s => `<option value="${s.id}">${esc(s.name_ar)} (${s.price})</option>`).join('')}</select>
   <input class="in" id="pv" type="number" min="0" placeholder="القيمة الجديدة" style="max-width:220px;display:inline-block">
   <button class="btn" id="pb" style="max-width:220px;display:inline-block">اقترح</button></div>
   <div class="wrap"><table><tr><th>التغيير</th><th>من ← إلى</th><th>اقترحه</th><th>وافق لحد دلوقتي</th><th>الحالة</th><th>الوقت</th><th></th></tr>
-  ${list.map(p => `<tr><td>${desc(p)}</td><td>${n0(p.old_value)} ← <b>${n0(p.new_value)}</b></td><td>${esc(p.proposer)} <span class="g">(${ROLE[p.proposer_role]})</span></td><td>${esc(p.approvers || '-')} <span class="g">(${p.approvals}/2)</span></td><td><span class="tag ${p.status==='pending'?'wait':p.status==='rejected'?'off':''}">${PST[p.status]}</span></td><td>${fmt(p.created_at)}</td><td>${p.status==='pending' ? `<button class="sm" data-ap="${p.id}">موافقة</button><button class="sm red" data-rj="${p.id}">رفض</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7">مفيش اقتراحات</td></tr>'}</table></div>`);
+  ${list.map(p => `<tr><td>${desc(p)}</td><td>${n0(p.old_value)} ← <b>${n0(p.new_value)}</b></td><td>${esc(p.proposer)} <span class="g">(${ROLE[p.proposer_role]})</span></td><td>${esc(p.approvers || '-')} <span class="g">(${p.approvals}/${p.need || need})</span></td><td><span class="tag ${p.status==='pending'?'wait':p.status==='rejected'?'off':''}">${PST[p.status]}</span></td><td>${fmt(p.created_at)}</td><td>${p.status==='pending' ? `<button class="sm" data-ap="${p.id}">موافقة</button><button class="sm red" data-rj="${p.id}">رفض</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7">مفيش اقتراحات</td></tr>'}</table></div>`);
   bind();
   $('#pk').onchange = () => { $('#ps').style.display = $('#pk').value === 'price' ? 'inline-block' : 'none'; };
-  $('#pb').onclick = async () => { const kind = $('#pk').value, v = $('#pv').value; if (v === '') return toast('اكتب القيمة'); const r = await sb.rpc('propose_change', { p_kind:kind, p_target: kind === 'price' ? $('#ps').value : null, p_value:Number(v) }); if (r.error) return toast(r.error.message); toast('اتبعت للموافقة (موافقتك محسوبة 1/2)'); vApprovals(); };
-  const vote = async (id, ok) => { const r = await sb.rpc('vote_change', { p_id:id, p_approve:ok }); if (r.error) return toast(r.error.message); toast(r.data === 'applied' ? 'اتطبق ✅ (2/2)' : r.data === 'rejected' ? 'اترفض' : 'موافقتك اتسجلت (1/2)'); vApprovals(); };
+  $('#pb').onclick = async () => { const kind = $('#pk').value, v = $('#pv').value; if (v === '') return toast('اكتب القيمة'); const r = await sb.rpc('propose_change', { p_kind:kind, p_target: kind === 'price' ? $('#ps').value : null, p_value:Number(v) }); if (r.error) return toast(r.error.message); toast(r.data === 'applied' ? 'اتطبق ✅' : 'اتبعت للموافقة'); vApprovals(); };
+  const vote = async (id, ok) => { const r = await sb.rpc('vote_change', { p_id:id, p_approve:ok }); if (r.error) return toast(r.error.message); toast(r.data === 'applied' ? 'اتطبق ✅' : r.data === 'rejected' ? 'اترفض' : 'موافقتك اتسجلت، مستني مالك تاني'); vApprovals(); };
   document.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => vote(b.dataset.ap, true));
   document.querySelectorAll('[data-rj]').forEach(b => b.onclick = () => vote(b.dataset.rj, false));
 }
 async function vOwners(){
   const d = await chk(sb.rpc('owner_owners')) || [];
-  app.innerHTML = shell(`<div class="g" style="margin-bottom:8px">${d.length} من 4 مالكين مسجلين. الموافقة المطلوبة: 2 من 4.</div><div class="wrap"><table><tr><th>الاسم</th><th>الإيميل</th><th>الحالة</th><th>انضم</th></tr>${d.map(u => `<tr><td>${esc(u.full_name)}</td><td dir="ltr">${esc(u.email)}</td><td><span class="tag ${u.active?'':'off'}">${u.active?'مفعّل':'متوقف'}</span></td><td>${fmt(u.created_at)}</td></tr>`).join('')}</table></div>`);
+  const act = d.filter(u => u.active).length, need = act >= 2 ? 2 : 1;
+  app.innerHTML = shell(`<div class="g" style="margin-bottom:8px">${act} مالك مفعّل من 4. ${need > 1 ? 'الموافقة المطلوبة: 2.' : 'موافقة المالك الواحد كفاية دلوقتي.'}</div><div class="wrap"><table><tr><th>الاسم</th><th>الإيميل</th><th>الحالة</th><th>انضم</th></tr>${d.map(u => `<tr><td>${esc(u.full_name)}</td><td dir="ltr">${esc(u.email)}</td><td><span class="tag ${u.active?'':'off'}">${u.active?'مفعّل':'متوقف'}</span></td><td>${fmt(u.created_at)}</td></tr>`).join('')}</table></div>`);
   bind();
 }
 async function vOrders(){
