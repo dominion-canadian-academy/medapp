@@ -9,7 +9,7 @@ const EGP = 'ج.م';
 const ST = { searching:'بحث', accepted:'تم القبول', on_the_way:'في الطريق', arrived:'وصلت', in_progress:'الخدمة شغالة', completed:'تمت الخدمة', cancelled:'ملغي', no_provider:'مفيش مقدم خدمة' };
 const NEXT = { accepted:['on_the_way','🚗 أنا في الطريق'], on_the_way:['arrived','📍 وصلت'], arrived:['in_progress','💉 بدأت الخدمة'], in_progress:['completed','✅ تمت الخدمة'] };
 const WROLES = ['nurse','doctor','lab','pharmacy'];
-let session = null, me = null, tab = 'home', online = false, pos = { lat:30.0444, lng:31.2357 }, demoLoc = true;
+let session = null, me = null, tab = 'home', online = false, pos = null, geo = { state:'idle' }, watchId = null, lastSent = 0;
 let active = null, offer = null, map = null, mk = {}, timers = [], chan = null, ringer = null, audioCtx = null, lastRated = null;
 let notifState = 'off';
 
@@ -76,23 +76,63 @@ async function start(){
   if (pl && pl.available) { await sb.from('provider_locations').update({ available:false }).eq('provider_id', me.id); }
   chan = sb.channel('w-' + me.id).on('postgres_changes', { event:'*', schema:'public', table:'orders' }, () => refresh()).subscribe();
   timers.push(setInterval(refresh, 7000));
-  timers.push(setInterval(() => { if (online) pushLoc(); }, 5000));
+  timers.push(setInterval(() => { syncGeo(); if (online) pushLoc(false); }, 3000));
   await refresh(true);
 }
 
 // ---------- location ----------
-async function pushLoc(){
-  await sb.from('provider_locations').upsert({ provider_id:me.id, lat:pos.lat, lng:pos.lng, available:online, updated_at:new Date().toISOString() });
+// Real GPS only. The watch runs only while the worker is available or has a live order.
+const needGeo = () => !!me && (online || !!active);
+async function pushLoc(force){
+  if (!me) return;
+  const every = active ? 10000 : 60000;
+  if (!force && Date.now() - lastSent < every) return;
+  lastSent = Date.now();
+  const row = { provider_id:me.id, available:online, updated_at:new Date().toISOString() };
+  if (pos && Date.now() - pos.t < 120000) { row.lat = pos.lat; row.lng = pos.lng; row.loc_at = new Date(pos.t).toISOString(); }
+  await sb.from('provider_locations').upsert(row);
 }
-function initGeo(){
-  if (!navigator.geolocation) return;
-  navigator.geolocation.watchPosition(p => { demoLoc = false; pos = { lat:p.coords.latitude, lng:p.coords.longitude }; }, () => { demoLoc = true; }, { enableHighAccuracy:true, maximumAge:5000 });
+function geoOk(p){
+  pos = { lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy || 0), t:Date.now() };
+  const first = geo.state !== 'ok'; geo = { state:'ok' };
+  if (first) updateGeoUi();
+  if (mk.me) mk.me.setLatLng([pos.lat, pos.lng]);
+  pushLoc(first);
+  updateGeoUi(true);
 }
-function simulateMove(){
-  if (!demoLoc || !active) return;
-  const tgt = { lat:active.lat || 30.0444, lng:active.lng || 31.2357 };
-  if (active.status === 'on_the_way') { pos = { lat: pos.lat + (tgt.lat - pos.lat) * .25, lng: pos.lng + (tgt.lng - pos.lng) * .25 }; }
-  else if (active.status === 'arrived' || active.status === 'in_progress') { pos = { ...tgt }; }
+function geoErr(e){
+  if (e && e.code === 1) { geo = { state:'denied' }; stopGeo(); }
+  else if (e && e.code === 2) geo = { state:'unavailable' };
+  else geo = { state: pos ? 'ok' : 'unavailable' };
+  updateGeoUi();
+  if (!active && online && geo.state === 'denied') { online = false; pushLoc(true); refresh(true); }
+}
+function startGeo(){
+  if (watchId != null) return;
+  if (!navigator.geolocation) { geo = { state:'unsupported' }; updateGeoUi(); return; }
+  geo = { state:'asking' };
+  watchId = navigator.geolocation.watchPosition(geoOk, geoErr, { enableHighAccuracy:true, maximumAge:5000, timeout:30000 });
+  updateGeoUi();
+}
+function stopGeo(){
+  if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+}
+function syncGeo(){
+  if (needGeo()) { if (watchId == null && geo.state !== 'denied' && geo.state !== 'unsupported') startGeo(); }
+  else if (watchId != null) { stopGeo(); pos = null; geo = { state:'idle' }; updateGeoUi(); }
+}
+function geoHtml(){
+  const st = geo.state;
+  if (st === 'ok' && pos) return '<div class="g center">📡 موقعك الحقيقي (GPS) بيتبعت للمريض لحظيًا · دقة ' + (pos.acc || '?') + ' م</div>';
+  if (st === 'asking') return '<div class="warn">📍 وافق على إذن الموقع عشان نحدد مكانك. من غيره مش هتستقبل طلبات.</div>';
+  if (st === 'denied') return '<div class="warn">📍 إذن الموقع مرفوض. من غير موقعك مش هينفع تستقبل طلبات ولا المريض يشوفك. على آيفون: إعدادات ← Safari ← الموقع (أو إعدادات ← الخصوصية ← خدمات الموقع ← Safari)، اختار "اسأل" أو "السماح"، وبعدين افتح الصفحة تاني.</div>';
+  if (st === 'unsupported') return '<div class="warn">📍 المتصفح ده مش بيدعم تحديد الموقع. افتح التطبيق من Chrome أو Safari.</div>';
+  if (st === 'unavailable') return '<div class="warn">📍 مش قادرين نحدد موقعك دلوقتي. افتح الـ GPS وخليك في مكان مفتوح. الطلبات متوقفة لحد ما الموقع يشتغل.</div>';
+  return '<div class="g center">📍 الموقع بيشتغل لما تبقى متاح أو يكون معاك طلب.</div>';
+}
+function updateGeoUi(){
+  const el = $('#geo'); if (el) el.innerHTML = geoHtml();
+  if (map && pos && !mk.me && window.L) { mk.me = L.circleMarker([pos.lat, pos.lng], { radius:9, color:'#fff', weight:3, fillColor:'#0f9d8a', fillOpacity:1 }).addTo(map); if (active) map.fitBounds([[active.lat || 30.0444, active.lng || 31.2357], [pos.lat, pos.lng]], { padding:[30,30], maxZoom:15 }); }
 }
 
 // ---------- data refresh ----------
@@ -111,6 +151,7 @@ async function refresh(first){
   if (!active && prevActive) { const { data: d } = await sb.from('orders').select('id,status').eq('id', prevActive).single(); if (d && d.status === 'completed' && lastRated !== d.id) return viewRate(d.id); }
   if (offer && !active) { if (prevOffer !== offer.id || first || !$('#offer')) return viewOffer(); updateCountdown(); return; }
   ring(false);
+  syncGeo();
   if (tab === 'home') return viewHome(prevActive !== (active && active.id) || first || !$('.page'));
   if (tab === 'wallet') return viewWallet();
   if (tab === 'ratings') return viewRatings();
@@ -136,12 +177,12 @@ function viewHome(full){
     <div class="kv"><span class="g">الدفع</span><b>${active.pay_method==='cash'?'كاش (حصّل '+active.total+' '+EGP+')':'تحويل (اتدفع)'}</b></div>
     <div class="kv" style="border:0"><span class="g">الإجمالي</span><b>${active.total} ${EGP}</b></div></div>
     <div class="mapbox" id="m" style="margin-top:12px"></div>
-    ${demoLoc ? '<div class="g center" style="margin-bottom:8px">📍 موقع تجريبي (محاكاة الحركة في النسخة التجريبية)</div>' : '<div class="g center" style="margin-bottom:8px">📡 موقعك بيتبعت للمريض لحظيًا</div>'}
+    <div id="geo" style="margin-bottom:8px">${geoHtml()}</div>
     ${nx ? `<button class="btn" id="nx">${nx[1]}</button>` : ''}`;
   } else {
     body += `<div class="empty"><span class="em">${online?'📡':'😴'}</span><b>${online?'مستني طلبات...':'انت مش متاح دلوقتي'}</b><div class="g" style="margin-top:6px">${online?'أول ما يجي طلب قريب منك هيرن زي المكالمة 🔔':'دوس "مش متاح" علشان تبقى متاح وتستقبل طلبات'}</div></div>
     ${online ? '<div class="pulse" style="margin-top:20px"></div>' : ''}
-    <div class="g center" style="margin-top:14px">${demoLoc ? '📍 موقع تجريبي: القاهرة' : '📡 موقعك الحقيقي شغال'}</div>
+    <div id="geo" style="margin-top:14px">${geoHtml()}</div>
     <div class="banner" style="margin-top:20px">بتستقبل الطلبات لحد ما رصيد الكاش المستحق يوصل الحد المسموح. شوف المحفظة 💰</div>`;
   }
   app.innerHTML = `<div class="page">${head}${body}<button class="btn red" id="lo" style="margin-top:24px">تسجيل خروج</button></div>${nav()}`;
@@ -149,10 +190,10 @@ function viewHome(full){
   const npb = $('#np'); if (npb) npb.onclick = async () => { npb.disabled = true; notifState = await enablePush(sb, me.id); toast(notifState === 'on' ? 'الإشعارات شغالة 🔔 هيوصلك الطلب وانت قافل التطبيق' : notifState === 'denied' ? 'الإشعارات اترفضت من المتصفح. فعّلها من إعدادات الموقع' : 'المتصفح مش بيدعم الإشعارات'); viewHome(true); };
   $('#tg').onclick = async () => {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); try { audioCtx.resume(); } catch(e){}
-    online = !online; await pushLoc(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);
+    if (!online && geo.state === 'denied') { toast('فعّل إذن الموقع الأول'); return; } online = !online; if (online) startGeo(); await pushLoc(true); syncGeo(); if (online) await sb.rpc('advance_dispatch'); toast(online ? 'بقيت متاح 🟢' : 'بقيت مش متاح'); refresh(true);
   };
   if (active) {
-    const nb = $('#nx'); if (nb) nb.onclick = async () => { nb.disabled = true; const { error } = await sb.rpc('set_order_status', { p_order:active.id, p_status:NEXT[active.status][0] }); if (error) toast(error.message); buzz(20); simulateMove(); await pushLoc(); refresh(true); };
+    const nb = $('#nx'); if (nb) nb.onclick = async () => { nb.disabled = true; const { error } = await sb.rpc('set_order_status', { p_order:active.id, p_status:NEXT[active.status][0] }); if (error) toast(error.message); buzz(20); await pushLoc(true); refresh(true); };
     drawMap();
   }
 }
@@ -162,19 +203,17 @@ function drawMap(){
   map = L.map('m', { zoomControl:false }).setView(tgt, 14);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(map);
   L.marker(tgt).addTo(map);
-  mk.me = L.circleMarker([pos.lat, pos.lng], { radius:9, color:'#fff', weight:3, fillColor:'#0f9d8a', fillOpacity:1 }).addTo(map);
-  map.fitBounds([tgt, [pos.lat, pos.lng]], { padding:[30,30], maxZoom:15 });
+  if (pos) { mk.me = L.circleMarker([pos.lat, pos.lng], { radius:9, color:'#fff', weight:3, fillColor:'#0f9d8a', fillOpacity:1 }).addTo(map); map.fitBounds([tgt, [pos.lat, pos.lng]], { padding:[30,30], maxZoom:15 }); }
 }
-setInterval(() => { if (active && online) { simulateMove(); if (mk.me) mk.me.setLatLng([pos.lat, pos.lng]); } }, 3000);
 
 function viewOffer(){
   const o = offer; if (!o) return;
-  const d = distKm(pos, { lat:o.lat || 30.0444, lng:o.lng || 31.2357 });
+  const d = pos ? distKm(pos, { lat:o.lat || 30.0444, lng:o.lng || 31.2357 }) : null;
   app.innerHTML = `<div id="offer" style="position:fixed;inset:0;background:linear-gradient(160deg,#0f9d8a,#0b6e61);color:#fff;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
   <div class="ringing" style="font-size:64px">📞</div><div style="font-size:14px;opacity:.85;margin-top:6px">طلب جديد قريب منك</div>
   <h1 style="font-size:26px;margin:6px 0">${esc(o.services.name_ar)}</h1>
   <div style="font-size:30px;font-weight:700">${o.total} ${EGP}</div>
-  <div style="margin:10px 0;opacity:.9">📍 ${esc(o.address_text)}<br>${d.toFixed(1)} كم تقريبًا · ${o.pay_method==='cash'?'كاش':'تحويل'}</div>
+  <div style="margin:10px 0;opacity:.9">📍 ${esc(o.address_text)}<br>${d == null ? '' : d.toFixed(1) + ' كم تقريبًا'} · ${o.pay_method==='cash'?'كاش':'تحويل'}</div>
   <div id="cd" style="font-size:40px;font-weight:700;margin:12px 0;font-variant-numeric:tabular-nums">4:00</div>
   <div style="display:flex;gap:12px;width:100%;max-width:360px"><button class="btn" id="dc" style="background:#c0392b">رفض</button><button class="btn" id="ac" style="background:#fff;color:#0b6e61">قبول ✅</button></div>
   <div id="tr" style="display:none;margin-top:14px;font-size:14px;background:rgba(255,255,255,.18);padding:10px 14px;border-radius:12px">🔊 الصوت متقفل من المتصفح — اضغط في أي حتة لتشغيل الرنين</div></div>`;
@@ -230,5 +269,4 @@ async function viewRatings(){
 }
 
 window.W = { tab: t => { tab = t; refresh(true); } };
-initGeo();
 boot();

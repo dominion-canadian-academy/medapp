@@ -51,7 +51,7 @@ async function boot(){
 }
 const shell = body => `<div class="wide"><div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0">👑 المالك</h1><span class="g">${esc(me.full_name || '')} <button class="sm gray" id="lo">خروج</button></span></div>
 <div class="nav">${[['overview','📊 النظرة المالية'],['accounts','👤 الحسابات'],['orders','📋 الطلبات'],['workers','🩺 العمال والمحافظ'],['services','🧾 الخدمات'],['approvals','✅ الموافقات'],['owners','👥 المالكين']].map(([k,l]) => `<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${body}
-<div class="g" style="margin-top:14px">تجريبي: الدفع محاكاة ومفيش أرقام تحويل حقيقية. موقع العمال محاكى.</div></div>`;
+<div class="g" style="margin-top:14px">تجريبي: الدفع محاكاة ومفيش أرقام تحويل حقيقية. موقع العمال حقيقي من GPS الموبايل.</div></div>`;
 function bind(){ document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); }); $('#lo').onclick = () => sb.auth.signOut().then(() => location.reload()); }
 function render(){ return ({ overview:vOverview, approvals:vApprovals, owners:vOwners, orders:vOrders, workers:vWorkers, accounts:vAccounts, services:vServices })[tab](); }
 async function vOverview(){

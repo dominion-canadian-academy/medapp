@@ -220,7 +220,25 @@ async function viewTrack(id){
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(map);
   L.marker([o.lat||30.0444, o.lng||31.2357]).addTo(map);
   let pm = null, cur = o, prov = null;
-  async function loadProv(){ if (!cur.provider_id) return; const r = await sb.rpc('order_provider', { oid: id }); prov = r.data && r.data[0]; if (prov && prov.lat != null) { if (!pm) pm = L.circleMarker([prov.lat, prov.lng], { radius:9, color:'#fff', weight:3, fillColor:'#1c2a2e', fillOpacity:1 }).addTo(map); else pm.setLatLng([prov.lat, prov.lng]); } }
+  const LIVE = ['accepted','on_the_way','arrived','in_progress'];
+  function locAge(){ return prov && prov.loc_at && prov.lat != null ? Date.now() - new Date(prov.loc_at).getTime() : null; }
+  function locLine(){
+    if (!cur.provider_id || !LIVE.includes(cur.status)) return '';
+    const a = locAge();
+    if (a == null || a > 600000) return '<div class="g center" style="margin:8px 0">📍 لسه مفيش موقع مباشر للممرض. هيظهر على الخريطة أول ما موقعه يوصل.</div>';
+    if (a > 45000) return '<div class="g center" style="margin:8px 0">📍 آخر موقع معروف من ' + (a < 90000 ? 'دقيقة' : Math.round(a/60000) + ' دقايق') + ' (الموقع المباشر متوقف)</div>';
+    return '<div class="g center" style="margin:8px 0">📡 موقع الممرض مباشر (GPS)</div>';
+  }
+  function updateLoc(){
+    const a = locAge(), show = a != null && a <= 600000 && LIVE.includes(cur.status);
+    if (show) {
+      const ll = [prov.lat, prov.lng];
+      if (!pm) { pm = L.circleMarker(ll, { radius:9, color:'#fff', weight:3, fillColor:'#1c2a2e', fillOpacity:1 }).addTo(map); map.fitBounds([[o.lat||30.0444, o.lng||31.2357], ll], { padding:[60,60], maxZoom:16 }); } else pm.setLatLng(ll);
+      pm.setStyle({ fillOpacity: a > 45000 ? .35 : 1 });
+    } else if (pm) { map.removeLayer(pm); pm = null; }
+    const el = $('#ploc'); if (el) el.innerHTML = locLine();
+  }
+  async function loadProv(){ if (!cur.provider_id) return; const r = await sb.rpc('order_provider', { oid: id }); prov = r.data && r.data[0]; updateLoc(); }
   function paint(){
     const st = cur.status, idx = STEPS.indexOf(st);
     const closed = ['completed','cancelled','no_provider'].includes(st);
@@ -228,6 +246,7 @@ async function viewTrack(id){
     if (!closed) body += `<div class="steps">${STEPS.map((s,i)=>`<i class="${i<=idx?'on':''}"></i>`).join('')}</div>`;
     if (st === 'searching') body += `<div class="pulse"></div><div class="g center">${t('searchingS')}</div>`;
     if (prov && cur.provider_id) body += `<div style="display:flex;gap:12px;align-items:center;margin:10px 0"><div class="avatar">${esc((prov.full_name||'?')[0])}</div><div style="flex:1"><b>${esc(prov.full_name)}</b><div class="g">★ ${prov.avg_stars ?? '-'} · ${prov.n} ${t('orders')}</div></div><button class="round" style="background:#e6f5f2;color:#0f9d8a" onclick="go('chat/${id}')">✉</button></div>`;
+    body += '<div id="ploc">' + locLine() + '</div>';
     body += `<div class="kv"><span>${t('pay')}: <b>${t(cur.pay_method==='cash'?'cash':cur.pay_method==='vodafone_cash'?'vf':'ip')}</b></span><span>${t('total')}: <b>${cur.total} ${t('egp')}</b></span></div>`;
     if (cur.status === 'cancelled' && Number(cur.cancel_fee) > 0) body += `<div class="banner">${t('feeNote')}: ${cur.cancel_fee} ${t('egp')}</div>`;
     if (st === 'completed') body += `<button class="btn" style="margin-top:12px" onclick="go('rate/${id}')">${t('rate')}</button>`;
@@ -252,7 +271,7 @@ async function viewTrack(id){
     const { error } = await sb.rpc('cancel_order', { p_order: id });
     if (error) toast(error.message); else { me = null; const r = await sb.from('orders').select('*, services(name_ar,name_en)').eq('id', id).single(); cur = r.data; paint(); }
   }
-  state.timer = setInterval(tick, 1000);
+  state.timer = setInterval(() => { tick(); if (state.n5++ % 5 === 0) updateLoc(); }, 1000); state.n5 = 0;
   const ch = sb.channel('order-' + id)
     .on('postgres_changes', { event:'UPDATE', schema:'public', table:'orders', filter:`id=eq.${id}` }, async p => { cur = { ...cur, ...p.new }; await loadProv(); paint(); })
     .on('postgres_changes', { event:'*', schema:'public', table:'provider_locations' }, async () => { await loadProv(); paint(); })
