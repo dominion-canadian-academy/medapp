@@ -126,13 +126,13 @@ function geoHtml(){
   const st = geo.state;
   if (st === 'ok' && pos) return '<div class="g center">📡 موقعك الحقيقي (GPS) بيتبعت للمريض لحظيًا · دقة ' + (pos.acc || '?') + ' م</div>';
   if (st === 'asking') return '<div class="warn">📍 وافق على إذن الموقع عشان نحدد مكانك. من غيره مش هتستقبل طلبات.</div>';
-  if (st === 'denied') return '<div class="warn">📍 إذن الموقع مرفوض. من غير موقعك مش هينفع تستقبل طلبات ولا المريض يشوفك. على آيفون: إعدادات ← Safari ← الموقع (أو إعدادات ← الخصوصية ← خدمات الموقع ← Safari)، اختار "اسأل" أو "السماح"، وبعدين افتح الصفحة تاني.</div>';
+  if (st === 'denied') return '<div class="warn">📍 إذن الموقع مرفوض. من غير موقعك مش هينفع تستقبل طلبات ولا المريض يشوفك. على آيفون: إعدادات ← Safari ← الموقع (أو إعدادات ← الخصوصية ← خدمات الموقع ← Safari)، اختار "اسأل" أو "السماح"، وبعدين اضغط إعادة المحاولة.</div><button class="btn" id="geoRetry" style="height:40px;margin-top:8px">إعادة المحاولة</button>';
   if (st === 'unsupported') return '<div class="warn">📍 المتصفح ده مش بيدعم تحديد الموقع. افتح التطبيق من Chrome أو Safari.</div>';
-  if (st === 'unavailable') return '<div class="warn">📍 مش قادرين نحدد موقعك دلوقتي. افتح الـ GPS وخليك في مكان مفتوح. الطلبات متوقفة لحد ما الموقع يشتغل.</div>';
+  if (st === 'unavailable') return '<div class="warn">📍 مش قادرين نحدد موقعك دلوقتي. افتح الـ GPS وخليك في مكان مفتوح. الطلبات متوقفة لحد ما الموقع يشتغل.</div><button class="btn" id="geoRetry" style="height:40px;margin-top:8px">إعادة المحاولة</button>';
   return '<div class="g center">📍 الموقع بيشتغل لما تبقى متاح أو يكون معاك طلب.</div>';
 }
 function updateGeoUi(){
-  const el = $('#geo'); if (el) el.innerHTML = geoHtml();
+  const el = $('#geo'); if (el) { el.innerHTML = geoHtml(); const rb = $('#geoRetry'); if (rb) rb.onclick = () => { stopGeo(); geo = { state:'idle' }; startGeo(); }; }
   if (map && pos && !mk.me && window.L) { mk.me = L.circleMarker([pos.lat, pos.lng], { radius:9, color:'#fff', weight:3, fillColor:'#0f9d8a', fillOpacity:1 }).addTo(map); if (active) map.fitBounds([[active.lat || 30.0444, active.lng || 31.2357], [pos.lat, pos.lng]], { padding:[30,30], maxZoom:15 }); }
 }
 
