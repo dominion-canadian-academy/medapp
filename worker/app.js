@@ -15,18 +15,33 @@ let notifState = 'off';
 
 // ---------- helpers ----------
 function buzz(p){ try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
+function unlockAudio(){
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const b = audioCtx.createBuffer(1, 1, 22050), src = audioCtx.createBufferSource();
+    src.buffer = b; src.connect(audioCtx.destination); src.start(0);
+  } catch(e){}
+}
+['pointerdown','touchstart','keydown','click'].forEach(ev => document.addEventListener(ev, unlockAudio, { passive: true }));
 function ring(on){
   if (!on) { if (ringer) { clearInterval(ringer); ringer = null; } return; }
   if (ringer) return;
   const beep = () => {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      [0, .35].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = d ? 540 : 440; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.2, audioCtx.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + d + .3); o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + .32); });
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      [0, .35, .7].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = d ? 620 : 480; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(.35, audioCtx.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + d + .28); o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + .3); });
     } catch(e){}
-    buzz([300, 150, 300]);
+    buzz([400, 180, 400, 180, 400]);
   };
-  beep(); ringer = setInterval(beep, 1800);
+  beep(); ringer = setInterval(beep, 1600);
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  unlockAudio();
+  if (offer && !ringer) { ring(true); updateCountdown(); }
+});
 function clearTimers(){ timers.forEach(clearInterval); timers = []; }
 function distKm(a, b){ const R = 6371, dLat = (b.lat-a.lat)*Math.PI/180, dLng = (b.lng-a.lng)*Math.PI/180; const x = Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
 
@@ -161,8 +176,10 @@ function viewOffer(){
   <div style="font-size:30px;font-weight:700">${o.total} ${EGP}</div>
   <div style="margin:10px 0;opacity:.9">📍 ${esc(o.address_text)}<br>${d.toFixed(1)} كم تقريبًا · ${o.pay_method==='cash'?'كاش':'تحويل'}</div>
   <div id="cd" style="font-size:40px;font-weight:700;margin:12px 0;font-variant-numeric:tabular-nums">4:00</div>
-  <div style="display:flex;gap:12px;width:100%;max-width:360px"><button class="btn" id="dc" style="background:#c0392b">رفض</button><button class="btn" id="ac" style="background:#fff;color:#0b6e61">قبول ✅</button></div></div>`;
-  ring(true); updateCountdown();
+  <div style="display:flex;gap:12px;width:100%;max-width:360px"><button class="btn" id="dc" style="background:#c0392b">رفض</button><button class="btn" id="ac" style="background:#fff;color:#0b6e61">قبول ✅</button></div>
+  <div id="tr" style="display:none;margin-top:14px;font-size:14px;background:rgba(255,255,255,.18);padding:10px 14px;border-radius:12px">🔊 الصوت متقفل من المتصفح — اضغط في أي حتة لتشغيل الرنين</div></div>`;
+  unlockAudio(); ring(true); updateCountdown();
+  setTimeout(() => { const tr = $('#tr'); if (tr && audioCtx && audioCtx.state !== 'running') tr.style.display = 'block'; }, 700);
   $('#ac').onclick = async () => { ring(false); const { error } = await sb.rpc('accept_order', { p_order:o.id }); if (error) toast('الطلب خلص أو اتحوّل لغيرك'); else { toast('تم قبول الطلب ✅'); tab = 'home'; } offer = null; refresh(true); };
   $('#dc').onclick = async () => { ring(false); await sb.rpc('decline_order', { p_order:o.id }); offer = null; toast('رفضت الطلب'); refresh(true); };
 }

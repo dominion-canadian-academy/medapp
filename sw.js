@@ -20,6 +20,7 @@ async function ack(data){
 self.addEventListener('push', e => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch(err){ data = {}; }
+  self.__lastPush = { data, at: Date.now() };
   e.waitUntil((async () => {
     await ack(data);
     // App open and visible: the app itself already alerts (realtime + ringer). No duplicate.
@@ -30,6 +31,7 @@ self.addEventListener('push', e => {
       return;
     }
     const isOffer = data.kind === 'offer';
+    self.__lastShown = { title: data.title || 'ميدآب', body: data.body || '', kind: data.kind || '', at: Date.now() };
     await self.registration.showNotification(data.title || 'ميدآب', {
       body: data.body || '',
       icon: '/medapp/icon-192.png',
